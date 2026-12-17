@@ -111,6 +111,18 @@ install -Dm644 %{_sourcedir}/culumbus-ui-512.png %{buildroot}%{_datadir}/icons/h
 %post
 systemctl --global enable culumbus.service >/dev/null 2>&1 || :
 
+%posttrans
+# Runs at the very end of the transaction (after the old package was removed): restarts the user
+# service of every signed-in user, same as packaging/debian/postinst (keep the two in step).
+if [ -d /run/systemd/system ] && command -v loginctl >/dev/null 2>&1; then
+  loginctl --no-legend list-users 2>/dev/null | while read -r uid name _; do
+    case "\$uid" in ''|*[!0-9]*) continue ;; esac
+    [ "\$uid" -ge 1000 ] || continue
+    systemctl --user --machine="\$name@.host" restart culumbus.service >/dev/null 2>&1 </dev/null || :
+  done || :
+fi
+exit 0
+
 %preun
 if [ \$1 -eq 0 ]; then
   systemctl --global disable culumbus.service >/dev/null 2>&1 || :
@@ -124,6 +136,9 @@ fi
 %{_datadir}/icons/hicolor/512x512/apps/culumbus-ui.png
 %doc %{_docdir}/culumbus/README.md
 SPEC
+# the restart loop is written twice (deb postinst and rpm %posttrans): both must still have it
+grep -q 'restart culumbus.service' "$here/packaging/debian/postinst" && grep -q 'restart culumbus.service' "$r/SPECS/culumbus.spec" \
+  || { echo "restart loop missing from postinst or spec" >&2; exit 1; }
 rpmbuild --quiet --target "$arch" --define "_topdir $r" -bb "$r/SPECS/culumbus.spec"
 cp "$r/RPMS/$arch/culumbus-$ver-1.$arch.rpm" "$out/"
 echo "built: $(ls "$out" | grep -E "culumbus[_-]$ver" | tr '\n' ' ')"

@@ -13,3 +13,4 @@ pub mod google;
 pub mod ignore;
 pub mod files;
 pub mod report;
+pub mod service;

@@ -987,11 +987,31 @@ fn main() {
     let (tx, rx) = std::sync::mpsc::channel::<Snap>();
     {
         let api = api.clone();
-        std::thread::spawn(move || loop {
-            if tx.send(snapshot(&api)).is_err() {
-                break;
+        std::thread::spawn(move || {
+            // when the daemon does not answer, the window starts its user service itself (model::service)
+            let mut unit: Option<bool> = None; // checked once, the first time the daemon is missing
+            let mut last_try: Option<std::time::Instant> = None;
+            let mut tries = 0u32;
+            loop {
+                let snap = snapshot(&api);
+                let connected = snap.connected;
+                if tx.send(snap).is_err() {
+                    break;
+                }
+                if !connected && unit.is_none() {
+                    unit = Some(model::service::unit_exists());
+                }
+                let now = std::time::Instant::now();
+                if model::service::should_try_start(connected, unit == Some(true), last_try, tries, now) {
+                    last_try = Some(now);
+                    tries += 1;
+                    // its own thread: systemctl must not hold up the snapshots
+                    std::thread::spawn(|| {
+                        model::service::start_unit();
+                    });
+                }
+                std::thread::sleep(Duration::from_secs(1));
             }
-            std::thread::sleep(Duration::from_secs(1));
         });
     }
     // debug hooks for checking the window without a mouse; not documented for users
