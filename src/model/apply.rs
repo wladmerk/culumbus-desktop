@@ -226,7 +226,7 @@ mod gate_tests {
     #[test]
     fn shorten_left_keeps_the_end_of_the_path() {
         assert_eq!(shorten_left("/home/u/X", 34), "/home/u/X");
-        let long = "/home/wlad/Documents/Очень длинная папка/Проекты/Последняя";
+        let long = "/home/user/Documents/Очень длинная папка/Проекты/Последняя";
         let r = shorten_left(long, 34);
         assert!(r.starts_with("…/") && r.ends_with("Проекты/Последняя"), "{r}");
         assert!(r.chars().count() <= 34, "{r}");
