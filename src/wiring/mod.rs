@@ -5,3 +5,5 @@ pub mod login;
 pub mod picker;
 pub mod report;
 pub mod settings;
+pub mod poll;
+pub mod startup;
