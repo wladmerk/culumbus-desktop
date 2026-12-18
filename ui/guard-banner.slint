@@ -1,0 +1,19 @@
+// Compact, fixed-size marker for the header row: "Защита: N" (and "Разрешить удаления…" when there is room).
+// The page keeps its place reserved (visible only toggles), so showing or hiding it never moves anything;
+// the width depends only on the window width (compact), never on whether the guard is active.
+import { T } from "theme.slint";
+
+export component GuardChip inherits Rectangle {
+    in property <string> text;    // empty: hidden (the space stays reserved)
+    in property <bool> compact: false;
+    callback allow();
+    width: root.compact ? 100px : 250px; height: 34px; border-radius: 12px;
+    visible: root.text != "";
+    background: T.warn.with-alpha(0.16); border-width: 1px; border-color: T.warn;
+    Text {
+        text: root.compact ? root.text : root.text + " · Разрешить удаления…"; color: T.text; font-size: 13px; font-weight: 800;
+        horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+        x: 8px; width: parent.width - 16px; height: parent.height;
+    }
+    TouchArea { enabled: root.text != ""; clicked => { root.allow(); } }
+}

@@ -1,18 +1,19 @@
 // Modal dialog: confirm lifting the mass-deletion guard. The user must type "да"; state lives in the host.
 import { T } from "theme.slint";
-import { LineEdit } from "std-widgets.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
 import { Btn } from "components.slint";
 
 export component AllowDialog inherits Rectangle {
     in property <bool> visible-dialog;
-    in property <string> link;      // Drive path of the link ("/": root files)
+    in property <string> list;      // one line per stopped link: name and number of deletions
     in property <bool> busy;
+    in property <bool> stale;       // the daemon's list changed while the dialog is open
     in property <string> error;
     in-out property <string> input;
     pure callback word-ok(string) -> bool;
     callback confirm();
     callback cancel();
-    property <bool> can-confirm: root.word-ok(root.input) && !root.busy;
+    property <bool> can-confirm: root.word-ok(root.input) && !root.busy && !root.stale;
     visible: root.visible-dialog;
 
     changed visible-dialog => { if (root.visible-dialog) { esc.focus(); } }
@@ -24,19 +25,29 @@ export component AllowDialog inherits Rectangle {
         Rectangle { background: #000000; opacity: 0.5; }
         TouchArea { }
         Rectangle {
-            width: min(520px, root.width - 32px); height: self.preferred-height;
+            width: min(520px, root.width - 32px); height: min(body.preferred-height, root.height - 32px);
             x: (root.width - self.width) / 2; y: max(16px, (root.height - self.height) / 2);
             background: T.card; border-radius: 14px; border-width: 1px; border-color: T.line;
-            preferred-height: body.preferred-height;
+            clip: true;
             TouchArea { }
             body := VerticalLayout {
                 padding: 16px; spacing: 10px;
                 Text { text: "Разрешить удаления?"; color: T.text; font-size: 16px; font-weight: 800; }
-                if root.link != "": Text { text: root.link == "/" ? "Файлы корня Drive" : root.link; color: T.muted; font-size: 13px; overflow: elide; }
-                Text {
-                    text: "Синхронизация остановилась, потому что собирается удалить много файлов. Если продолжить, файлы будут убраны в корзину (системную и корзину Drive), не окончательно. Сначала проверьте папки: убедитесь, что удаляется именно то, что нужно.";
-                    color: T.text; font-size: 13px; wrap: word-wrap;
+                Text { text: "Остановлены связи:"; color: T.muted; font-size: 13px; }
+                // the list scrolls past ~110px, so the buttons below stay visible in a low window
+                Rectangle {
+                    preferred-height: list-text.preferred-height + 4px; max-height: 110px; min-height: 40px; vertical-stretch: 1;
+                    ScrollView {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        viewport-width: self.width - 12px; viewport-height: list-text.preferred-height;
+                        list-text := Text { x: 0; y: 0; width: parent.width - 12px; text: root.list; color: T.text; font-size: 13px; font-weight: 700; wrap: word-wrap; }
+                    }
                 }
+                Text {
+                    text: "Защита остановила синхронизацию этих связей: в каждой планируется много удалений. Одно подтверждение разрешает все удаления этих связей за один проход, по файлам подтверждать не нужно. Файлы уходят в корзину (системную и Drive), не окончательно. Сначала проверьте папки.";
+                    color: T.text; font-size: 12px; wrap: word-wrap;
+                }
+                if root.stale: Text { text: "Список изменился, закройте и откройте диалог заново"; color: T.warn; font-size: 13px; font-weight: 700; wrap: word-wrap; }
                 Text { text: "Чтобы продолжить, впишите слово «да»:"; color: T.muted; font-size: 13px; }
                 Rectangle {
                     height: 36px; border-radius: 8px; border-width: 1px; border-color: T.line; background: T.bg;
@@ -50,7 +61,7 @@ export component AllowDialog inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px; height: 34px; alignment: end;
                     Btn { text: "Отмена"; primary: false; clicked => { root.cancel(); } }
-                    Btn { text: root.busy ? "Удаляю…" : "Удалить"; opacity: root.can-confirm ? 1.0 : 0.45; clicked => { if (root.can-confirm) { root.confirm(); } } }
+                    Btn { width: 190px; text: root.busy ? "Разрешаю…" : "Разрешить для всех"; opacity: root.can-confirm ? 1.0 : 0.45; clicked => { if (root.can-confirm) { root.confirm(); } } }
                 }
             }
         }

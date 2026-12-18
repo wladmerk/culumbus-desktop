@@ -2,6 +2,7 @@
 import { T } from "../theme.slint";
 import { ListView, ScrollView } from "std-widgets.slint";
 import { Btn, Pill } from "../components.slint";
+import { GuardChip } from "../guard-banner.slint";
 import { EventRow, ConflictRow, CopyRow } from "../types.slint";
 
 export component JournalPage inherits Rectangle {
@@ -21,8 +22,10 @@ export component JournalPage inherits Rectangle {
     callback load-more();
     callback refresh();
     callback resolve(string, string);      // (path, "local" or "cloud")
-    callback allow-deletes(string, int);   // (link, account id) of the guard event
+    in property <string> guard-text: "";   // "Защита: N" when the guard stopped links, else empty
+    callback allow-deletes();
     callback restore(string);              // key of the copy (not an index: the list refreshes)
+    in property <bool> narrow: false;  // narrow window: smaller header buttons so the guard marker fits in the same row
     // private: true while the "Очистить журнал?" confirmation is shown
     property <bool> confirm-clear: false;
     // private: pending choice awaiting confirmation (path + "cloud"/"local"/"both"), and key of the copy to restore
@@ -39,8 +42,9 @@ export component JournalPage inherits Rectangle {
                 text: "Журнал"; color: T.text; font-size: 22px; font-weight: 800;
                 vertical-alignment: center; horizontal-stretch: 1;
             }
+            VerticalLayout { alignment: center; GuardChip { text: root.guard-text; compact: root.narrow; allow() => { root.allow-deletes(); } } }
             Rectangle {
-                width: 150px; height: 34px; border-radius: 12px; border-width: 1px;
+                width: root.narrow ? 120px : 150px; height: 34px; border-radius: 12px; border-width: 1px;
                 border-color: root.problems-only ? T.accent : T.line;
                 background: root.problems-only ? T.accent.with-alpha(0.16) : transparent;
                 Text {
@@ -50,7 +54,7 @@ export component JournalPage inherits Rectangle {
                 }
                 TouchArea { clicked => { root.toggle-problems(); } }
             }
-            if !root.confirm-clear: Btn { text: "Очистить"; primary: false; width: 120px; clicked => { root.confirm-clear = true; } }
+            if !root.confirm-clear: Btn { text: "Очистить"; primary: false; width: root.narrow ? 90px : 120px; clicked => { root.confirm-clear = true; } }
             if root.confirm-clear: Text {
                 text: "Очистить журнал?"; color: T.text; font-size: 14px;
                 horizontal-alignment: right; vertical-alignment: center;
@@ -139,10 +143,6 @@ export component JournalPage inherits Rectangle {
                                 text: r.who + (r.who != "" && r.detail != "" ? " · " : "") + r.detail;
                                 color: T.muted; font-size: 12px; overflow: elide;
                             }
-                        }
-                        if r.guard: VerticalLayout {
-                            alignment: center;
-                            Btn { text: "Разрешить удаления…"; primary: false; clicked => { root.allow-deletes(r.link, r.account); } }
                         }
                         VerticalLayout {
                             alignment: center;

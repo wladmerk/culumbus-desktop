@@ -147,13 +147,15 @@ export component MainWindow inherits Window {
     callback journal-restore(string);
     // "Разрешить удаления" dialog (mass-deletion guard)
     in-out property <bool> ad-open: false;
-    in-out property <string> ad-link;
-    in-out property <int> ad-account;
+    in property <string> guard-text;    // "Защита: N", empty when nothing is stopped (marker in the header of Состояние and Журнал)
+    in property <string> ad-list;       // one line per stopped link, for the dialog
     in-out property <string> ad-input;
     in-out property <bool> ad-busy: false;
     in-out property <string> ad-error;
     pure callback ad-word-ok(string) -> bool;
-    callback allow-deletes-confirm(string, int);
+    callback allow-deletes-open();
+    callback allow-deletes-confirm();
+    in property <bool> ad-stale;       // the daemon's list of stops differs from the dialog's snapshot
     in property <bool> folders-rf-visible;
     in property <string> folders-rf-text;
     in property <bool> folders-rf-enabled;
@@ -227,6 +229,8 @@ export component MainWindow inherits Window {
                 links: root.links;
                 problem: root.account-problem;
                 chip: (root.action-kind == 0 && root.page == "status") ? root.action-error : "";
+                guard-text: root.guard-text; narrow: root.width < 760px;
+                allow-deletes() => { root.allow-deletes-open(); }
                 sync-now() => { root.sync-now(); }
                 relogin() => { root.lg-relogin = true; root.go-login(); }
             }
@@ -248,7 +252,8 @@ export component MainWindow inherits Window {
                 clear-log() => { root.journal-clear(); }
                 load-more() => { root.journal-more(); }
                 refresh() => { root.journal-refresh(); }
-                allow-deletes(l, a) => { root.ad-link = l; root.ad-account = a; root.ad-input = ""; root.ad-error = ""; root.ad-open = true; }
+                guard-text: root.guard-text; narrow: root.width < 760px;
+                allow-deletes() => { root.allow-deletes-open(); }
             }
             if root.page == "settings": SettingsPage {
                 conflict-index: root.s-conflict;
@@ -372,7 +377,7 @@ export component MainWindow inherits Window {
             HorizontalLayout {
                 padding-left: 18px; padding-right: 18px; spacing: 10px;
                 Rectangle {
-                    width: 200px;
+                    width: 170px;
                     Rectangle { x: 0; width: 26px; height: 26px; border-radius: 13px; background: T.soft; y: (parent.height - self.height) / 2;
                         Text { text: root.paused ? "▶" : "II"; color: T.muted; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; } }
                     opacity: root.connected ? 1.0 : 0.45;
@@ -384,25 +389,27 @@ export component MainWindow inherits Window {
         }
     }
 
-    // Result message laid over the content (never moves the layout). Success on the Status page is a chip
+    // Result message laid over the bottom bar (never moves the layout or covers page buttons). Success on the Status page is a chip
     // next to the page title instead; success elsewhere and every warning or error show here.
     if root.action-error != "" && (root.action-kind != 0 || root.page != "status"): Rectangle {
         z: 50;
-        width: min(560px, root.width - 32px); height: 40px;
-        x: (root.width - self.width) / 2; y: root.height - 48px - 1px - self.height - 10px;
+        // over the empty middle of the bottom bar (pause button on the left, version on the right): no page content is covered
+        // up to three lines at the narrowest window; it grows only into the 2px strip above the bar
+        width: min(560px, root.width - 196px - 140px); height: 52px;
+        x: 196px; y: root.height - 50px;
         border-radius: 12px; background: T.card; border-width: 1px; border-color: root.action-tone;
         Rectangle { border-radius: 12px; background: root.action-tone.with-alpha(0.14); }
-        Text { x: 14px; width: parent.width - 70px; height: parent.height; text: root.action-error; color: root.action-tone; font-size: 14px; font-weight: 700; vertical-alignment: center; overflow: elide; }
-        TouchArea { x: parent.width - 50px; width: 50px; clicked => { root.action-error = ""; } Text { text: "✕"; color: root.action-tone; horizontal-alignment: center; vertical-alignment: center; } }
+        Text { x: 12px; y: 4px; width: parent.width - 52px; height: parent.height - 8px; text: root.action-error; color: root.action-tone; font-size: 12px; font-weight: 700; vertical-alignment: top; wrap: word-wrap; overflow: elide; }
+        TouchArea { x: parent.width - 36px; width: 36px; clicked => { root.action-error = ""; } Text { text: "✕"; color: root.action-tone; horizontal-alignment: center; vertical-alignment: center; } }
     }
 
     AllowDialog {
         x: 0; y: 0; width: root.width; height: root.height; z: 110;
         visible-dialog: root.ad-open;
-        link: root.ad-link; busy: root.ad-busy; error: root.ad-error;
+        list: root.ad-list; stale: root.ad-stale; busy: root.ad-busy; error: root.ad-error;
         input <=> root.ad-input;
         word-ok(t) => { return root.ad-word-ok(t); }
-        confirm() => { root.allow-deletes-confirm(root.ad-link, root.ad-account); }
+        confirm() => { root.allow-deletes-confirm(); }
         cancel() => { if (!root.ad-busy) { root.ad-open = false; root.ad-input = ""; root.ad-error = ""; } }
     }
 

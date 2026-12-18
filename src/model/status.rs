@@ -29,6 +29,8 @@ pub struct Snap {
     pub version: String,
     pub connected: bool,
     pub totals: Totals,
+    /// Links (all accounts) the mass-deletion guard stopped in the last pass.
+    pub guards: Vec<crate::model::allow::GuardLink>,
 }
 
 /// Formats a byte count with binary units (B, KB, MB, GB, TB); negative counts count as zero.
@@ -56,6 +58,16 @@ pub fn parse_status(st: &Value) -> Snap {
         disk_free: t["disk_free"].as_i64(),
     };
     let mut s = Snap { connected: true, version: st["version"].as_str().unwrap_or("").to_string(), paused: st["paused"].as_bool().unwrap_or(false), totals, ..Default::default() };
+    // The stops come from the daemon's own list of current stops, not from the last pass or the links list.
+    for g in st["guards"].as_array().cloned().unwrap_or_default() {
+        let (Some(account), Some(link)) = (g["account"].as_i64(), g["link"].as_str()) else { continue };
+        let acc = st["accounts"].as_array().and_then(|a| a.iter().find(|x| x["id"].as_i64() == Some(account)));
+        let mail = acc.and_then(|x| x["email"].as_str()).unwrap_or("").to_string();
+        let paused = acc.map_or(false, |x| x["paused"].as_bool().unwrap_or(false));
+        // unknown account data: treat as not signed in (never send blindly)
+        let signed_in = acc.map_or(false, |x| x["signed_in"].as_bool().unwrap_or(false) && x["state"].as_str() != Some("needs_reauth"));
+        s.guards.push(crate::model::allow::GuardLink { account, link: link.to_string(), mail, count: g["dels"].as_i64(), paused, signed_in });
+    }
     let reports = st["last_pass"]["result"]["reports"].as_array().cloned().unwrap_or_default();
     for a in st["accounts"].as_array().cloned().unwrap_or_default() {
         let mail = a["email"].as_str().unwrap_or("?").to_string();
@@ -180,7 +192,7 @@ mod tests {
             "version": "0.3.5",
             "paused": true,
             "accounts": [
-                {"id": 1, "email": "a@x.test", "signed_in": true},
+                {"id": 1, "email": "a@x.test", "signed_in": true, "paused": true},
                 {"id": 2, "email": "b@x.test", "signed_in": false}
             ],
             "links_list": [
@@ -188,6 +200,7 @@ mod tests {
                 {"account": 1, "drive_path": "/B", "local_dir": "/home/u/B"},
                 {"account": 2, "drive_path": "/C", "local_dir": "/home/u/C"}
             ],
+            "guards": [{"link": "/B", "account": 1, "detail": "9 deletions planned", "dels": 9}, {"link": "/", "account": 2}, {"link": "/x"}],
             "last_pass": {"result": {"reports": [
                 {"link": "/A", "error": "boom"},
                 {"link": "/B", "guard": "too many deletions"}
@@ -208,6 +221,12 @@ mod tests {
         assert_eq!(s.links[2].3, "Ждёт прохода");
         assert_eq!(s.links[2].4, 3);
         assert_eq!(s.links[2].2, "/home/u/C");
+        assert_eq!(s.guards.len(), 2, "an entry without a numeric account is skipped");
+        assert_eq!((s.guards[0].account, s.guards[0].link.as_str(), s.guards[0].count, s.guards[0].mail.as_str()), (1, "/B", Some(9), "a@x.test"));
+        assert!(s.guards[0].paused && !s.guards[1].paused, "pause comes from the account");
+        assert!(s.guards[0].signed_in && !s.guards[1].signed_in, "b@x.test is not signed in");
+        assert_eq!((s.guards[1].account, s.guards[1].link.as_str(), s.guards[1].count), (2, "/", None));
+        assert!(parse_status(&json!({"last_pass": {"result": {"reports": [{"link": "/B", "guard": "x"}]}}})).guards.is_empty(), "last_pass alone makes no banner");
     }
 
     #[test]

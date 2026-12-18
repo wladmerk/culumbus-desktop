@@ -112,6 +112,13 @@ fn apply(ui: &MainWindow, s: &Snap, selected: i64, shown_acc: &Cell<i64>) -> i64
     ui.set_account_paused(info.map_or(false, |i| i.paused));
     ui.set_account_problem(SharedString::from(if bad { "Нужно войти в этот аккаунт заново" } else { "" }));
     ui.set_connected(s.connected);
+    // guard banner: from the last pass of every account; gone as soon as the guard no longer trips
+    model::allow::set_guards(s.guards.clone());
+    ui.set_guard_text(SharedString::from(model::allow::guard_chip_text(s.guards.len())));
+    // the open dialog keeps showing its own snapshot; it is only told whether the daemon's list moved on
+    let (lines, stale) = model::allow::with_dialog(|d| (d.lines(), d.stale(&s.guards)));
+    ui.set_ad_list(SharedString::from(lines));
+    ui.set_ad_stale(stale);
     ui.set_no_account(model::status::no_accounts(s));
     ui.set_conn_banner(SharedString::from(model::status::conn_banner(s.connected)));
     // Status tiles: totals over all links, not per account
@@ -270,6 +277,15 @@ fn main() {
     // CULUMBUS_FILE_LIMIT=<n> replaces the "show N files" threshold (to see the "Показать ещё файлы" line with few files).
     if let Some(h) = debug_env("CULUMBUS_WIN_H").and_then(|v| v.parse::<f32>().ok()).filter(|h| *h >= 380.0 && *h <= 4000.0) {
         ui.window().set_size(slint::LogicalSize::new(1000.0, h));
+    }
+    // debug only: CULUMBUS_WIN_W=<px> sets the window width (to check the narrowest layout, 560), CULUMBUS_ACTION=<text> shows that result message
+    if let Some(w) = debug_env("CULUMBUS_WIN_W").and_then(|v| v.parse::<f32>().ok()).filter(|w| *w >= 560.0 && *w <= 4000.0) {
+        let h = debug_env("CULUMBUS_WIN_H").and_then(|v| v.parse::<f32>().ok()).filter(|h| *h >= 380.0 && *h <= 4000.0).unwrap_or(640.0);
+        ui.window().set_size(slint::LogicalSize::new(w, h));
+    }
+    if let Some(t) = debug_env("CULUMBUS_ACTION") {
+        ui.set_action_kind(0);
+        ui.set_action_error(t.into());
     }
     // debug only: open the replace-keys form at start (for snapshots)
     if debug_env("CULUMBUS_LOGIN_EDIT").as_deref() == Some("1") {
@@ -716,6 +732,7 @@ fn main() {
     // These hooks press buttons and change ticks by themselves, so they work only with CULUMBUS_DEBUG=1.
     let debug_checks: Vec<String> = debug_env("CULUMBUS_CHECK").map(|v| v.split(',').filter(|p| !p.is_empty()).map(String::from).collect()).unwrap_or_default();
     let debug_apply = debug_env("CULUMBUS_APPLY").is_some();
+    let (debug_allow, debug_allow_done) = (debug_env("CULUMBUS_ALLOW").is_some(), Cell::new(false));
     // CULUMBUS_PICK=<drive path>: after the ticks open the folder dialog for it; CULUMBUS_PICK_CHOOSE=<abs path>: after its first listing choose that folder (then APPLY runs)
     // CULUMBUS_OPEN=path1,path2: expand these folders (and their parents) once the root is loaded
     let debug_open: Vec<String> = debug_env("CULUMBUS_OPEN").map(|v| v.split(',').filter(|p| !p.is_empty()).map(String::from).collect()).unwrap_or_default();
@@ -1125,6 +1142,11 @@ fn main() {
                     ReportMsg::Done { what, result } => report.borrow_mut().apply_action(what, result),
                 }
                 refresh_report(&ui, &report.borrow());
+            }
+            // CULUMBUS_ALLOW=1 (debug): open the "allow deletions" dialog once, as soon as the daemon reports stops
+            if debug_allow && !debug_allow_done.get() && !model::allow::guards().is_empty() {
+                debug_allow_done.set(true);
+                ui.invoke_allow_deletes_open();
             }
             // debug hooks (see above): run the same callbacks once, after the root has loaded
             if debug_done.get() == 0 && (!debug_checks.is_empty() || debug_pick.is_some()) && !folders.borrow().rows().is_empty() {

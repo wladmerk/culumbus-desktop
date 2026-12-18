@@ -1,6 +1,6 @@
 //! Global daemon actions (pause/resume and sync now) and the result banner helper.
 use crate::api::Api;
-use crate::model::allow::{allow_body, allow_result, confirm_word_ok};
+use crate::model::allow::{confirm_word_ok, guards, with_dialog, Sent, Snapshot};
 use crate::model::status::{action_ok_ticks, action_result, sync_result};
 use crate::MainWindow;
 use slint::ComponentHandle;
@@ -45,25 +45,51 @@ pub fn connect(ui: &MainWindow, api: &Arc<Api>, action_ticks: &Arc<AtomicU32>) {
         });
     }
     {
+        // opening the dialog freezes the list: only these links are shown and sent
+        let ui_w = ui.as_weak();
+        ui.on_allow_deletes_open(move || {
+            let Some(ui) = ui_w.upgrade() else { return };
+            let lines = with_dialog(|d| {
+                *d = Snapshot::open(&guards());
+                d.lines()
+            });
+            ui.set_ad_list(lines.into());
+            ui.set_ad_stale(false);
+            ui.set_ad_input("".into());
+            ui.set_ad_error("".into());
+            ui.set_ad_open(true);
+        });
+    }
+    {
         let (api, ui_w, action_ticks) = (api.clone(), ui.as_weak(), action_ticks.clone());
-        ui.on_allow_deletes_confirm(move |link, account| {
+        ui.on_allow_deletes_confirm(move || {
             // the button is inert until the word matches; checked again here so a stray call never deletes
             let Some(ui) = ui_w.upgrade() else { return };
             if !confirm_word_ok(&ui.get_ad_input()) { return; }
             ui.set_ad_error("".into());
-            // never send a request that could lift the guard for other links or accounts
-            let body = match allow_body(&link, account as i64) {
-                Ok(b) => b,
+            // one request per link of the snapshot; never a request that could lift the guard for other links or accounts
+            let bodies = with_dialog(|d| if d.stale(&guards()) { Err("Список изменился, закройте и откройте диалог заново".to_string()) } else { d.bodies() });
+            let bodies = match bodies {
+                Ok(b) if !b.is_empty() => b,
+                Ok(_) => {
+                    let t = with_dialog(|d| if d.items.iter().any(|(_, s)| *s == Sent::Paused) { d.result().0 } else { "Нет связей для отправки".to_string() });
+                    ui.set_ad_error(t.into());
+                    return;
+                }
                 Err(e) => { ui.set_ad_error(e.into()); return; }
             };
             ui.set_ad_busy(true);
             let (api, ui_w, action_ticks) = (api.clone(), ui_w.clone(), action_ticks.clone());
             std::thread::spawn(move || {
-                let r = api.post_json("/api/sync", &body).map(|_| ());
-                let (text, kind) = allow_result(r);
+                for (i, b) in &bodies {
+                    let r = api.post_json("/api/sync", b).map(|_| ());
+                    with_dialog(|d| d.record(*i, r));
+                }
+                let ((text, kind), lines) = with_dialog(|d| (d.result(), d.lines()));
                 let _ = slint::invoke_from_event_loop(move || {
                     let Some(ui) = ui_w.upgrade() else { return };
                     ui.set_ad_busy(false);
+                    ui.set_ad_list(lines.into());
                     if kind == 0 {
                         ui.set_ad_open(false);
                         ui.set_ad_input("".into());
