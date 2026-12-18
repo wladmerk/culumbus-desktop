@@ -22,7 +22,7 @@ mod model;
 mod pages;
 mod single;
 
-use model::status::{action_ok_ticks, action_result, fmt_size, snapshot, sync_result, Snap};
+use model::status::{fmt_size, snapshot, Snap};
 use std::sync::atomic::{AtomicU32, Ordering};
 use model::tree::Children;
 
@@ -145,18 +145,6 @@ fn account_action(ui: &MainWindow, api: &Arc<Api>, req: Request, clear_notice: b
                 Ok(_) => {}
             }
         });
-    });
-}
-
-/// Puts the result of a fire-and-forget request into the banner (kind 0 ok, 1 warning, 2 error).
-/// An empty text clears it; only a success message gets an auto-hide countdown.
-fn show_action_result(ui_w: slint::Weak<MainWindow>, ticks: Arc<AtomicU32>, text: String, kind: i32) {
-    let _ = slint::invoke_from_event_loop(move || {
-        if let Some(ui) = ui_w.upgrade() {
-            ui.set_action_kind(kind);
-            ticks.store(action_ok_ticks(&text, kind), Ordering::Relaxed);
-            ui.set_action_error(text.into());
-        }
     });
 }
 
@@ -1017,18 +1005,7 @@ fn main() {
             eff_sel.set(apply(&ui, &last.borrow(), selected.get(), &shown_acc));
         });
     }
-    {
-        let (api, ui_w, action_ticks) = (api.clone(), ui.as_weak(), action_ticks.clone());
-        ui.on_toggle_pause(move || {
-            let paused = ui_w.unwrap().get_paused();
-            let (api, ui_w, action_ticks) = (api.clone(), ui_w.clone(), action_ticks.clone());
-            std::thread::spawn(move || {
-                let r = api.post(if paused { "/api/resume" } else { "/api/pause" });
-                let (text, kind) = action_result(r);
-                show_action_result(ui_w, action_ticks, text, kind);
-            });
-        });
-    }
+    pages::actions::connect(&ui, &api, &action_ticks);
     {
         let (api, ui_w, eff_sel) = (api.clone(), ui.as_weak(), eff_sel.clone());
         ui.on_account_toggle_pause(move || {
@@ -1042,17 +1019,6 @@ fn main() {
         ui.on_account_logout(move || {
             let Some(ui) = ui_w.upgrade() else { return };
             account_action(&ui, &api, logout_request(eff_sel.get()), true);
-        });
-    }
-    {
-        let (api, ui_w, action_ticks) = (api.clone(), ui.as_weak(), action_ticks.clone());
-        ui.on_sync_now(move || {
-            let (api, ui_w, action_ticks) = (api.clone(), ui_w.clone(), action_ticks.clone());
-            std::thread::spawn(move || {
-                let r = api.post("/api/sync");
-                let (text, kind) = sync_result(r);
-                show_action_result(ui_w, action_ticks, text, kind);
-            });
         });
     }
 
