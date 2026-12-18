@@ -4,7 +4,7 @@
 
 - `src/main.rs` (окно, обработчики), `src/api.rs` (клиент сокета), `src/single.rs` (один экземпляр окна, flock), `src/model/` (данные и преобразования), `src/pages/` (состояние страниц).
 - `ui/` (Slint: `main.slint`, `pages/*.slint`, `theme.slint`); `build.rs` компилирует `ui/main.slint`.
-- Сборка и тесты оффлайн: `cargo build --offline`, `cargo test --offline` (199 тестов).
+- Сборка и тесты оффлайн: `cargo build --offline`, `cargo test --offline` (200 тестов).
 - Пакеты: `packaging/build-packages.sh <версия> x86_64 <демон> <каталог> target/release/culumbus-ui`.
 - Снимок окна на временном демоне: собрать демон в `culumbus-cli`, запустить его с `HOME=$S/home XDG_RUNTIME_DIR=/tmp/gds CULUMBUS_DIR=$S/home/.config/culumbus` (короткий путь сокета), `culumbus daemon`; затем окно: `WAYLAND_DISPLAY=/run/user/1000/wayland-0 CULUMBUS_PAGE=status CULUMBUS_SNAPSHOT=x.ppm CULUMBUS_SNAPSHOT_DELAY=4 target/debug/culumbus-ui`; `magick x.ppm x.png`. Остановка демона только `culumbus stop` с теми же переменными.
 - Отладочные переменные (`CULUMBUS_CHECK`, `CULUMBUS_APPLY`, `CULUMBUS_PICK`, `CULUMBUS_OPEN` и др.) работают только при `CULUMBUS_DEBUG=1`.

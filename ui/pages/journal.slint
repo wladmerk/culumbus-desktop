@@ -21,7 +21,7 @@ export component JournalPage inherits Rectangle {
     callback load-more();
     callback refresh();
     callback resolve(string, string);      // (path, "local" or "cloud")
-    callback allow-deletes(string);        // link of the guard event (empty: all links)
+    callback allow-deletes(string, int);   // (link, account id) of the guard event
     callback restore(string);              // key of the copy (not an index: the list refreshes)
     // private: true while the "Очистить журнал?" confirmation is shown
     property <bool> confirm-clear: false;
@@ -142,7 +142,7 @@ export component JournalPage inherits Rectangle {
                         }
                         if r.guard: VerticalLayout {
                             alignment: center;
-                            Btn { text: "Разрешить удаления…"; primary: false; clicked => { root.allow-deletes(r.link); } }
+                            Btn { text: "Разрешить удаления…"; primary: false; clicked => { root.allow-deletes(r.link, r.account); } }
                         }
                         VerticalLayout {
                             alignment: center;

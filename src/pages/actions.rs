@@ -46,13 +46,17 @@ pub fn connect(ui: &MainWindow, api: &Arc<Api>, action_ticks: &Arc<AtomicU32>) {
     }
     {
         let (api, ui_w, action_ticks) = (api.clone(), ui.as_weak(), action_ticks.clone());
-        ui.on_allow_deletes_confirm(move |link| {
+        ui.on_allow_deletes_confirm(move |link, account| {
             // the button is inert until the word matches; checked again here so a stray call never deletes
             let Some(ui) = ui_w.upgrade() else { return };
             if !confirm_word_ok(&ui.get_ad_input()) { return; }
-            ui.set_ad_busy(true);
             ui.set_ad_error("".into());
-            let body = allow_body(&link);
+            // never send a request that could lift the guard for other links or accounts
+            let body = match allow_body(&link, account as i64) {
+                Ok(b) => b,
+                Err(e) => { ui.set_ad_error(e.into()); return; }
+            };
+            ui.set_ad_busy(true);
             let (api, ui_w, action_ticks) = (api.clone(), ui_w.clone(), action_ticks.clone());
             std::thread::spawn(move || {
                 let r = api.post_json("/api/sync", &body).map(|_| ());

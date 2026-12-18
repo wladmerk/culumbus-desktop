@@ -5,7 +5,7 @@ import { Btn } from "components.slint";
 
 export component AllowDialog inherits Rectangle {
     in property <bool> visible-dialog;
-    in property <string> link;      // empty: all links
+    in property <string> link;      // Drive path of the link ("/": root files)
     in property <bool> busy;
     in property <string> error;
     in-out property <string> input;
@@ -32,7 +32,7 @@ export component AllowDialog inherits Rectangle {
             body := VerticalLayout {
                 padding: 16px; spacing: 10px;
                 Text { text: "Разрешить удаления?"; color: T.text; font-size: 16px; font-weight: 800; }
-                if root.link != "": Text { text: root.link; color: T.muted; font-size: 13px; overflow: elide; }
+                if root.link != "": Text { text: root.link == "/" ? "Файлы корня Drive" : root.link; color: T.muted; font-size: 13px; overflow: elide; }
                 Text {
                     text: "Синхронизация остановилась, потому что собирается удалить много файлов. Если продолжить, файлы будут убраны в корзину (системную и корзину Drive), не окончательно. Сначала проверьте папки: убедитесь, что удаляется именно то, что нужно.";
                     color: T.text; font-size: 13px; wrap: word-wrap;

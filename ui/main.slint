@@ -148,11 +148,12 @@ export component MainWindow inherits Window {
     // "Разрешить удаления" dialog (mass-deletion guard)
     in-out property <bool> ad-open: false;
     in-out property <string> ad-link;
+    in-out property <int> ad-account;
     in-out property <string> ad-input;
     in-out property <bool> ad-busy: false;
     in-out property <string> ad-error;
     pure callback ad-word-ok(string) -> bool;
-    callback allow-deletes-confirm(string);
+    callback allow-deletes-confirm(string, int);
     in property <bool> folders-rf-visible;
     in property <string> folders-rf-text;
     in property <bool> folders-rf-enabled;
@@ -247,7 +248,7 @@ export component MainWindow inherits Window {
                 clear-log() => { root.journal-clear(); }
                 load-more() => { root.journal-more(); }
                 refresh() => { root.journal-refresh(); }
-                allow-deletes(l) => { root.ad-link = l; root.ad-input = ""; root.ad-error = ""; root.ad-open = true; }
+                allow-deletes(l, a) => { root.ad-link = l; root.ad-account = a; root.ad-input = ""; root.ad-error = ""; root.ad-open = true; }
             }
             if root.page == "settings": SettingsPage {
                 conflict-index: root.s-conflict;
@@ -401,7 +402,7 @@ export component MainWindow inherits Window {
         link: root.ad-link; busy: root.ad-busy; error: root.ad-error;
         input <=> root.ad-input;
         word-ok(t) => { return root.ad-word-ok(t); }
-        confirm() => { root.allow-deletes-confirm(root.ad-link); }
+        confirm() => { root.allow-deletes-confirm(root.ad-link, root.ad-account); }
         cancel() => { if (!root.ad-busy) { root.ad-open = false; root.ad-input = ""; root.ad-error = ""; } }
     }
 
