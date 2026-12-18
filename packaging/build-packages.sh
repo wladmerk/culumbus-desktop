@@ -3,7 +3,7 @@
 # Нужны dpkg-deb и rpmbuild.
 #   packaging/build-packages.sh <версия> <архитектура: x86_64|aarch64> <бинарник демона> <каталог-вывода> <бинарник окна culumbus-ui>
 # Пользовательская служба демона (/usr/lib/systemd/user/culumbus.service) включается глобально
-# (systemctl --global enable) скриптами установки (deb: packaging/debian/postinst, rpm: %post): стартует при следующем входе
+# (systemctl --global enable) скриптами установки (deb: packaging/debian/postinst, rpm: %post): включена, но не стартует сама при установке; стартует при следующем входе
 # пользователя в систему или сразу командой `systemctl --user start culumbus`.
 # Встроенный OAuth-клиент Google (вход без своих ключей): бинарники для пакетов собирать с экспортированными
 #   CULUMBUS_GOOGLE_CLIENT_ID и CULUMBUS_GOOGLE_CLIENT_SECRET (`cargo build --release`); значения в репозиторий не кладут.
@@ -112,13 +112,13 @@ install -Dm644 %{_sourcedir}/culumbus-ui-512.png %{buildroot}%{_datadir}/icons/h
 systemctl --global enable culumbus.service >/dev/null 2>&1 || :
 
 %posttrans
-# Runs at the very end of the transaction (after the old package was removed): restarts the user
+# Runs at the very end of the transaction (after the old package was removed): try-restarts (only if running) the user
 # service of every signed-in user, same as packaging/debian/postinst (keep the two in step).
 if [ -d /run/systemd/system ] && command -v loginctl >/dev/null 2>&1; then
   loginctl --no-legend list-users 2>/dev/null | while read -r uid name _; do
     case "\$uid" in ''|*[!0-9]*) continue ;; esac
     [ "\$uid" -ge 1000 ] || continue
-    systemctl --user --machine="\$name@.host" restart culumbus.service >/dev/null 2>&1 </dev/null || :
+    systemctl --user --machine="\$name@.host" try-restart culumbus.service >/dev/null 2>&1 </dev/null || :
   done || :
 fi
 exit 0
@@ -136,8 +136,8 @@ fi
 %{_datadir}/icons/hicolor/512x512/apps/culumbus-ui.png
 %doc %{_docdir}/culumbus/README.md
 SPEC
-# the restart loop is written twice (deb postinst and rpm %posttrans): both must still have it
-grep -q 'restart culumbus.service' "$here/packaging/debian/postinst" && grep -q 'restart culumbus.service' "$r/SPECS/culumbus.spec" \
+# the try-restart loop is written twice (deb postinst and rpm %posttrans): both must still have it
+grep -q 'try-restart culumbus.service' "$here/packaging/debian/postinst" && grep -q 'try-restart culumbus.service' "$r/SPECS/culumbus.spec" \
   || { echo "restart loop missing from postinst or spec" >&2; exit 1; }
 rpmbuild --quiet --target "$arch" --define "_topdir $r" -bb "$r/SPECS/culumbus.spec"
 cp "$r/RPMS/$arch/culumbus-$ver-1.$arch.rpm" "$out/"

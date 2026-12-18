@@ -2,13 +2,13 @@
 set -e
 if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
   systemctl --global enable culumbus.service >/dev/null 2>&1 || true
-  # Restart the user service for every signed-in user: starts it when it was stopped by the
-  # upgrade, and makes a running daemon pick up the new binary. Quiet and never fatal.
+  # try-restart the user service for every signed-in user: restarts it only if it is already running
+  # (so a running daemon picks up the new binary); never starts a stopped one. Quiet and never fatal.
   if command -v loginctl >/dev/null 2>&1; then
     loginctl --no-legend list-users 2>/dev/null | while read -r uid name _; do
       case "$uid" in ''|*[!0-9]*) continue ;; esac
       [ "$uid" -ge 1000 ] || continue
-      systemctl --user --machine="$name@.host" restart culumbus.service >/dev/null 2>&1 </dev/null || :
+      systemctl --user --machine="$name@.host" try-restart culumbus.service >/dev/null 2>&1 </dev/null || :
     done || :
   fi
 fi
