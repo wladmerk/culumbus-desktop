@@ -110,10 +110,51 @@ pub fn snapshot(api: &Api) -> Snap {
     }
 }
 
+/// Ticks of the 250 ms timer (~5 s) a success message stays in the banner.
+pub const ACTION_OK_TICKS: u32 = 20;
+
+/// Banner text and kind (0 ok, 1 warning, 2 error) of a fire-and-forget request; success shows nothing.
+pub fn action_result(r: Result<(), String>) -> (String, i32) {
+    match r {
+        Ok(()) => (String::new(), 0),
+        Err(e) => (e, 2),
+    }
+}
+
+/// Banner text and kind of "Synchronize now": success, paused daemon (warning) or an error.
+pub fn sync_result(r: Result<(), String>) -> (String, i32) {
+    match r {
+        Ok(()) => ("Проверка запущена".to_string(), 0),
+        Err(e) if e.trim().eq_ignore_ascii_case("synchronization is paused") => ("Синхронизация на паузе. Нажмите «Возобновить».".to_string(), 1),
+        Err(e) if e.trim().is_empty() => ("Не удалось запустить синхронизацию".to_string(), 2),
+        Err(e) => (format!("Не удалось запустить синхронизацию: {e}"), 2),
+    }
+}
+
+/// Only a non-empty success message hides itself; warnings and errors stay until closed.
+pub fn action_ok_ticks(text: &str, kind: i32) -> u32 {
+    if kind == 0 && !text.is_empty() { ACTION_OK_TICKS } else { 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn action_banner_results() {
+        assert_eq!(sync_result(Ok(())), ("Проверка запущена".to_string(), 0));
+        assert_eq!(sync_result(Err("synchronization is paused".into())), ("Синхронизация на паузе. Нажмите «Возобновить».".to_string(), 1));
+        assert_eq!(sync_result(Err("daemon is not running (/run/x.sock)".into())), ("Не удалось запустить синхронизацию: daemon is not running (/run/x.sock)".to_string(), 2));
+        assert_eq!(sync_result(Err("daemon is not running (/tmp/paused/culumbus-ui.sock)".into())), ("Не удалось запустить синхронизацию: daemon is not running (/tmp/paused/culumbus-ui.sock)".to_string(), 2));
+        assert_eq!(sync_result(Err("  ".into())), ("Не удалось запустить синхронизацию".to_string(), 2));
+        assert_eq!(action_result(Ok(())), (String::new(), 0));
+        assert_eq!(action_result(Err("boom".into())), ("boom".to_string(), 2));
+        assert_eq!(action_ok_ticks("ok", 0), ACTION_OK_TICKS);
+        assert_eq!(action_ok_ticks("w", 1), 0);
+        assert_eq!(action_ok_ticks("e", 2), 0);
+        assert_eq!(action_ok_ticks("", 0), 0);
+    }
 
     #[test]
     fn empty_state_follows_accounts_list() {

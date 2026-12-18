@@ -34,6 +34,8 @@ export component MainWindow inherits Window {
     in property <bool> no-account; // daemon answered, no Google account yet
     in property <string> conn-banner;
     in-out property <string> action-error;
+    in-out property <int> action-kind: 2; // 0 ok, 1 warning, 2 error
+    property <color> action-tone: action-kind == 0 ? T.ok : action-kind == 1 ? T.warn : T.err;
     // summary tiles of the Status page (totals over all links)
     in property <string> st-links;
     in property <string> st-items;
@@ -179,9 +181,9 @@ export component MainWindow inherits Window {
             Text { x: 16px; width: parent.width - 32px; text: root.conn-banner; color: T.warn; font-size: 14px; font-weight: 700; vertical-alignment: center; overflow: elide; }
         }
         if root.action-error != "": Rectangle {
-            height: 36px; background: T.err.with-alpha(0.14);
-            Text { x: 16px; width: parent.width - 80px; text: root.action-error; color: T.err; font-size: 14px; font-weight: 700; vertical-alignment: center; overflow: elide; }
-            TouchArea { x: parent.width - 60px; width: 60px; clicked => { root.action-error = ""; } Text { text: "✕"; color: T.err; horizontal-alignment: center; vertical-alignment: center; } }
+            height: 36px; background: root.action-tone.with-alpha(0.14);
+            Text { x: 16px; width: parent.width - 80px; text: root.action-error; color: root.action-tone; font-size: 14px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+            TouchArea { x: parent.width - 60px; width: 60px; clicked => { root.action-error = ""; } Text { text: "✕"; color: root.action-tone; horizontal-alignment: center; vertical-alignment: center; } }
         }
 
         HorizontalLayout {

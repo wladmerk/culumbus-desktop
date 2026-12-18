@@ -22,7 +22,8 @@ mod model;
 mod pages;
 mod single;
 
-use model::status::{fmt_size, snapshot, Snap};
+use model::status::{action_ok_ticks, action_result, fmt_size, snapshot, sync_result, Snap};
+use std::sync::atomic::{AtomicU32, Ordering};
 use model::tree::Children;
 
 type Loaded = (i64, String, Result<Children, String>);
@@ -145,11 +146,13 @@ fn account_action(ui: &MainWindow, api: &Arc<Api>, req: Request, clear_notice: b
     });
 }
 
-/// Puts the error of a fire-and-forget request into the banner (cleared by the next success).
-fn show_action_result(ui_w: slint::Weak<MainWindow>, r: Result<(), String>) {
-    let text = r.err().unwrap_or_default();
+/// Puts the result of a fire-and-forget request into the banner (kind 0 ok, 1 warning, 2 error).
+/// An empty text clears it; only a success message gets an auto-hide countdown.
+fn show_action_result(ui_w: slint::Weak<MainWindow>, ticks: Arc<AtomicU32>, text: String, kind: i32) {
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(ui) = ui_w.upgrade() {
+            ui.set_action_kind(kind);
+            ticks.store(action_ok_ticks(&text, kind), Ordering::Relaxed);
             ui.set_action_error(text.into());
         }
     });
@@ -417,6 +420,7 @@ fn main() {
         }
     }
     let api = Arc::new(Api::new());
+    let action_ticks = Arc::new(AtomicU32::new(0)); // auto-hide countdown of an ok banner
     let ui = MainWindow::new().expect("window");
     if let Some(l) = listener {
         let ui_w = ui.as_weak();
@@ -947,13 +951,14 @@ fn main() {
         });
     }
     {
-        let (api, ui_w) = (api.clone(), ui.as_weak());
+        let (api, ui_w, action_ticks) = (api.clone(), ui.as_weak(), action_ticks.clone());
         ui.on_toggle_pause(move || {
             let paused = ui_w.unwrap().get_paused();
-            let (api, ui_w) = (api.clone(), ui_w.clone());
+            let (api, ui_w, action_ticks) = (api.clone(), ui_w.clone(), action_ticks.clone());
             std::thread::spawn(move || {
                 let r = api.post(if paused { "/api/resume" } else { "/api/pause" });
-                show_action_result(ui_w, r);
+                let (text, kind) = action_result(r);
+                show_action_result(ui_w, action_ticks, text, kind);
             });
         });
     }
@@ -973,12 +978,13 @@ fn main() {
         });
     }
     {
-        let (api, ui_w) = (api.clone(), ui.as_weak());
+        let (api, ui_w, action_ticks) = (api.clone(), ui.as_weak(), action_ticks.clone());
         ui.on_sync_now(move || {
-            let (api, ui_w) = (api.clone(), ui_w.clone());
+            let (api, ui_w, action_ticks) = (api.clone(), ui_w.clone(), action_ticks.clone());
             std::thread::spawn(move || {
                 let r = api.post("/api/sync");
-                show_action_result(ui_w, r);
+                let (text, kind) = sync_result(r);
+                show_action_result(ui_w, action_ticks, text, kind);
             });
         });
     }
@@ -1150,6 +1156,7 @@ fn main() {
         let (changes_model, result) = (changes_model.clone(), result.clone());
         let (journal, journal_model, jtx) = (journal.clone(), journal_model.clone(), jtx.clone());
         let (conflicts_model, copies_model, ctx) = (conflicts_model.clone(), copies_model.clone(), ctx.clone());
+        let action_ticks = action_ticks.clone();
         let mut ticks = 0u32;
         let mut poll_ticks = 0u32;
         let (settings, stx) = (settings.clone(), stx.clone());
@@ -1168,6 +1175,18 @@ fn main() {
                 newest = Some(s);
             }
             let Some(ui) = ui_w.upgrade() else { return };
+            // auto-hide of an ok banner; a closed banner resets the countdown
+            if ui.get_action_error().is_empty() {
+                action_ticks.store(0, Ordering::Relaxed);
+            } else {
+                let n = action_ticks.load(Ordering::Relaxed);
+                if n > 0 {
+                    action_ticks.store(n - 1, Ordering::Relaxed);
+                    if n == 1 {
+                        ui.set_action_error("".into());
+                    }
+                }
+            }
             if let Some(s) = newest {
                 eff_sel.set(apply(&ui, &s, selected.get()));
                 *last.borrow_mut() = s;
@@ -1588,6 +1607,18 @@ mod layout_tests {
             let (pos, size) = (found[0].absolute_position(), found[0].size());
             assert!(size.height > 40.0, "{id} has no height: {size:?}");
             assert!(pos.y + size.height <= 640.0, "{id} is pushed out of the window: {pos:?} {size:?}");
+        }
+    }
+
+    #[test]
+    fn action_banner_kinds_build() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = MainWindow::new().unwrap();
+        ui.window().set_size(slint::LogicalSize::new(1000.0, 640.0));
+        for kind in [0, 1, 2] {
+            ui.set_action_kind(kind);
+            ui.set_action_error("Проверка запущена".into());
+            ui.show().unwrap();
         }
     }
 
