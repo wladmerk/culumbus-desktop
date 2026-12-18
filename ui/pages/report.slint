@@ -54,7 +54,7 @@ export component ReportPage inherits Rectangle {
             Btn { text: "Назад"; primary: false; clicked => { root.back(); } }
         }
         Text {
-            text: "Отчёт собирается без паролей, почты и (по умолчанию) имён файлов. Программа сама ничего не отправляет: вы читаете текст и решаете, что с ним делать.";
+            text: "Отчёт собирается без паролей, почты и (по умолчанию) имён файлов. Программа сама ничего не отправляет: вы читаете текст и решаете, что с ним делать. Обращение на GitHub публичное: его увидят все.";
             color: T.muted; font-size: 13px; wrap: word-wrap;
         }
 
@@ -107,11 +107,15 @@ export component ReportPage inherits Rectangle {
 
         if root.result != "": Text { text: root.result; color: T.ok; font-size: 13px; wrap: word-wrap; }
         if root.action-error != "": Text { text: root.action-error; color: T.err; font-size: 13px; wrap: word-wrap; }
+        Text {
+            text: "Внимание: страница GitHub откроется с этим текстом, а обращение, которое вы там отправите, будет опубликовано в открытом репозитории wladmerk/culumbus-cli и видно всем. Длинный текст в адрес не помещается и обрезается: проверьте его на странице GitHub перед отправкой.";
+            color: T.err; font-size: 13px; font-weight: 700; wrap: word-wrap;
+        }
         HorizontalLayout {
             spacing: 10px; alignment: start;
             opacity: (root.ready && !root.busy && root.connected) ? 1.0 : 0.4;
             Btn { text: "Сохранить файлом"; clicked => { if (root.ready && !root.busy && root.connected) { root.save(); } } }
-            Btn { text: "Открыть на GitHub"; primary: false; clicked => { if (root.ready && !root.busy && root.connected) { root.open-github(); } } }
+            Btn { text: "Открыть на GitHub (публично)"; primary: false; clicked => { if (root.ready && !root.busy && root.connected) { root.open-github(); } } }
         }
     }
 }
