@@ -1,0 +1,58 @@
+// Modal dialog: confirm lifting the mass-deletion guard. The user must type "да"; state lives in the host.
+import { T } from "theme.slint";
+import { LineEdit } from "std-widgets.slint";
+import { Btn } from "components.slint";
+
+export component AllowDialog inherits Rectangle {
+    in property <bool> visible-dialog;
+    in property <string> link;      // empty: all links
+    in property <bool> busy;
+    in property <string> error;
+    in-out property <string> input;
+    pure callback word-ok(string) -> bool;
+    callback confirm();
+    callback cancel();
+    property <bool> can-confirm: root.word-ok(root.input) && !root.busy;
+    visible: root.visible-dialog;
+
+    changed visible-dialog => { if (root.visible-dialog) { esc.focus(); } }
+    esc := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.cancel(); return accept; }
+            reject
+        }
+        Rectangle { background: #000000; opacity: 0.5; }
+        TouchArea { }
+        Rectangle {
+            width: min(520px, root.width - 32px); height: self.preferred-height;
+            x: (root.width - self.width) / 2; y: max(16px, (root.height - self.height) / 2);
+            background: T.card; border-radius: 14px; border-width: 1px; border-color: T.line;
+            preferred-height: body.preferred-height;
+            TouchArea { }
+            body := VerticalLayout {
+                padding: 16px; spacing: 10px;
+                Text { text: "Разрешить удаления?"; color: T.text; font-size: 16px; font-weight: 800; }
+                if root.link != "": Text { text: root.link; color: T.muted; font-size: 13px; overflow: elide; }
+                Text {
+                    text: "Синхронизация остановилась, потому что собирается удалить много файлов. Если продолжить, файлы будут убраны в корзину (системную и корзину Drive), не окончательно. Сначала проверьте папки: убедитесь, что удаляется именно то, что нужно.";
+                    color: T.text; font-size: 13px; wrap: word-wrap;
+                }
+                Text { text: "Чтобы продолжить, впишите слово «да»:"; color: T.muted; font-size: 13px; }
+                Rectangle {
+                    height: 36px; border-radius: 8px; border-width: 1px; border-color: T.line; background: T.bg;
+                    LineEdit {
+                        x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
+                        text <=> root.input; placeholder-text: "да";
+                        accepted => { if (root.can-confirm) { root.confirm(); } }
+                    }
+                }
+                if root.error != "": Text { text: root.error; color: T.err; font-size: 13px; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px; height: 34px; alignment: end;
+                    Btn { text: "Отмена"; primary: false; clicked => { root.cancel(); } }
+                    Btn { text: root.busy ? "Удаляю…" : "Удалить"; opacity: root.can-confirm ? 1.0 : 0.45; clicked => { if (root.can-confirm) { root.confirm(); } } }
+                }
+            }
+        }
+    }
+}

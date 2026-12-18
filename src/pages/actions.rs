@@ -1,5 +1,6 @@
 //! Global daemon actions (pause/resume and sync now) and the result banner helper.
 use crate::api::Api;
+use crate::model::allow::{allow_body, allow_result, confirm_word_ok};
 use crate::model::status::{action_ok_ticks, action_result, sync_result};
 use crate::MainWindow;
 use slint::ComponentHandle;
@@ -8,7 +9,7 @@ use std::sync::Arc;
 
 /// Puts the result of a fire-and-forget request into the banner (kind 0 ok, 1 warning, 2 error).
 /// An empty text clears it; only a success message gets an auto-hide countdown.
-fn show_action_result(ui_w: slint::Weak<MainWindow>, ticks: Arc<AtomicU32>, text: String, kind: i32) {
+pub(crate) fn show_action_result(ui_w: slint::Weak<MainWindow>, ticks: Arc<AtomicU32>, text: String, kind: i32) {
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(ui) = ui_w.upgrade() {
             ui.set_action_kind(kind);
@@ -43,4 +44,32 @@ pub fn connect(ui: &MainWindow, api: &Arc<Api>, action_ticks: &Arc<AtomicU32>) {
             });
         });
     }
+    {
+        let (api, ui_w, action_ticks) = (api.clone(), ui.as_weak(), action_ticks.clone());
+        ui.on_allow_deletes_confirm(move |link| {
+            // the button is inert until the word matches; checked again here so a stray call never deletes
+            let Some(ui) = ui_w.upgrade() else { return };
+            if !confirm_word_ok(&ui.get_ad_input()) { return; }
+            ui.set_ad_busy(true);
+            ui.set_ad_error("".into());
+            let body = allow_body(&link);
+            let (api, ui_w, action_ticks) = (api.clone(), ui_w.clone(), action_ticks.clone());
+            std::thread::spawn(move || {
+                let r = api.post_json("/api/sync", &body).map(|_| ());
+                let (text, kind) = allow_result(r);
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = ui_w.upgrade() else { return };
+                    ui.set_ad_busy(false);
+                    if kind == 0 {
+                        ui.set_ad_open(false);
+                        ui.set_ad_input("".into());
+                        show_action_result(ui.as_weak(), action_ticks, text, kind);
+                    } else {
+                        ui.set_ad_error(text.into());
+                    }
+                });
+            });
+        });
+    }
+    ui.on_ad_word_ok(|t| confirm_word_ok(&t));
 }

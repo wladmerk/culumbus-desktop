@@ -2,7 +2,7 @@
 export struct Acc { ini: string, color: color, mail: string, kind: int, selected: bool }
 export struct LinkRow { name: string, path: string, status: string, kind: int }
 // One journal event: level 0 ok, 1 warning, 2 error (colour of the dot).
-export struct EventRow { text: string, detail: string, who: string, ago: string, level: int }
+export struct EventRow { text: string, detail: string, who: string, ago: string, level: int, guard: bool, link: string }
 // One pending conflict: the file changed on this computer and in the cloud; info is e.g. "компьютер 12 КБ · облако 14 КБ".
 export struct ConflictRow { path: string, info: string }
 // One saved losing version: when = time label, side = localised label ("компьютер" or "облако"), restorable = false shows plain text instead of the button.

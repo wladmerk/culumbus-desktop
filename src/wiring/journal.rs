@@ -19,7 +19,7 @@ pub(crate) enum ConfMsg { Conflicts(Result<Value, String>), Note(String) }
 
 pub(crate) fn refresh_journal(ui: &MainWindow, st: &JournalState, model: &VecModel<EventRow>, cm: &VecModel<ConflictRow>, pm: &VecModel<CopyRow>) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-    model.set_vec(st.rows(now).into_iter().map(|r| EventRow { text: r.text.into(), detail: r.detail.into(), who: r.who.into(), ago: r.ago.into(), level: r.level }).collect::<Vec<_>>());
+    model.set_vec(st.rows(now).into_iter().map(|r| EventRow { text: r.text.into(), detail: r.detail.into(), who: r.who.into(), ago: r.ago.into(), level: r.level, guard: r.guard, link: r.link.into() }).collect::<Vec<_>>());
     cm.set_vec(st.conflict_rows().into_iter().map(|c| ConflictRow { path: c.path.into(), info: c.info.into() }).collect::<Vec<_>>());
     pm.set_vec(st.copy_rows(now).into_iter().map(|c| CopyRow { key: c.key.into(), when: c.when.into(), path: c.path.into(), side: c.side.into(), size: c.size.into(), restorable: c.restorable }).collect::<Vec<_>>());
     ui.set_journal_conflict_note(st.conflict_note.clone().into());

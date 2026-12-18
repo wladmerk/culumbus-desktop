@@ -5,6 +5,7 @@ import { T } from "theme.slint";
 import { RailItem, NoAccount } from "components.slint";
 import { Acc, LinkRow, TreeRow, ChangeRow, EventRow, ConflictRow, CopyRow, DirRow } from "types.slint";
 import { DirPicker } from "dir-picker.slint";
+import { AllowDialog } from "allow-dialog.slint";
 import { AccountStrip } from "account-strip.slint";
 import { StatusPage } from "pages/status.slint";
 import { JournalPage } from "pages/journal.slint";
@@ -144,6 +145,14 @@ export component MainWindow inherits Window {
     callback journal-refresh();
     callback journal-resolve(string, string);
     callback journal-restore(string);
+    // "Разрешить удаления" dialog (mass-deletion guard)
+    in-out property <bool> ad-open: false;
+    in-out property <string> ad-link;
+    in-out property <string> ad-input;
+    in-out property <bool> ad-busy: false;
+    in-out property <string> ad-error;
+    pure callback ad-word-ok(string) -> bool;
+    callback allow-deletes-confirm(string);
     in property <bool> folders-rf-visible;
     in property <string> folders-rf-text;
     in property <bool> folders-rf-enabled;
@@ -189,12 +198,6 @@ export component MainWindow inherits Window {
             height: 36px; background: T.warn.with-alpha(0.16);
             Text { x: 16px; width: parent.width - 32px; text: root.conn-banner; color: T.warn; font-size: 14px; font-weight: 700; vertical-alignment: center; overflow: elide; }
         }
-        if root.action-error != "": Rectangle {
-            height: 36px; background: root.action-tone.with-alpha(0.14);
-            Text { x: 16px; width: parent.width - 80px; text: root.action-error; color: root.action-tone; font-size: 14px; font-weight: 700; vertical-alignment: center; overflow: elide; }
-            TouchArea { x: parent.width - 60px; width: 60px; clicked => { root.action-error = ""; } Text { text: "✕"; color: root.action-tone; horizontal-alignment: center; vertical-alignment: center; } }
-        }
-
         HorizontalLayout {
             // icon rail: drawn icon + caption, centred
             Rectangle {
@@ -222,6 +225,7 @@ export component MainWindow inherits Window {
                 paused: root.paused;
                 links: root.links;
                 problem: root.account-problem;
+                chip: (root.action-kind == 0 && root.page == "status") ? root.action-error : "";
                 sync-now() => { root.sync-now(); }
                 relogin() => { root.lg-relogin = true; root.go-login(); }
             }
@@ -243,6 +247,7 @@ export component MainWindow inherits Window {
                 clear-log() => { root.journal-clear(); }
                 load-more() => { root.journal-more(); }
                 refresh() => { root.journal-refresh(); }
+                allow-deletes(l) => { root.ad-link = l; root.ad-input = ""; root.ad-error = ""; root.ad-open = true; }
             }
             if root.page == "settings": SettingsPage {
                 conflict-index: root.s-conflict;
@@ -376,6 +381,28 @@ export component MainWindow inherits Window {
                 Text { text: root.version; color: T.muted; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; horizontal-stretch: 1; }
             }
         }
+    }
+
+    // Result message laid over the content (never moves the layout). Success on the Status page is a chip
+    // next to the page title instead; success elsewhere and every warning or error show here.
+    if root.action-error != "" && (root.action-kind != 0 || root.page != "status"): Rectangle {
+        z: 50;
+        width: min(560px, root.width - 32px); height: 40px;
+        x: (root.width - self.width) / 2; y: root.height - 48px - 1px - self.height - 10px;
+        border-radius: 12px; background: T.card; border-width: 1px; border-color: root.action-tone;
+        Rectangle { border-radius: 12px; background: root.action-tone.with-alpha(0.14); }
+        Text { x: 14px; width: parent.width - 70px; height: parent.height; text: root.action-error; color: root.action-tone; font-size: 14px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+        TouchArea { x: parent.width - 50px; width: 50px; clicked => { root.action-error = ""; } Text { text: "✕"; color: root.action-tone; horizontal-alignment: center; vertical-alignment: center; } }
+    }
+
+    AllowDialog {
+        x: 0; y: 0; width: root.width; height: root.height; z: 110;
+        visible-dialog: root.ad-open;
+        link: root.ad-link; busy: root.ad-busy; error: root.ad-error;
+        input <=> root.ad-input;
+        word-ok(t) => { return root.ad-word-ok(t); }
+        confirm() => { root.allow-deletes-confirm(root.ad-link); }
+        cancel() => { if (!root.ad-busy) { root.ad-open = false; root.ad-input = ""; root.ad-error = ""; } }
     }
 
     DirPicker {

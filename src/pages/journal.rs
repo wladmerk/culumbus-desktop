@@ -44,6 +44,10 @@ pub struct UiEvent {
     pub who: String,
     pub ago: String,
     pub level: i32,
+    /// Mass-deletion guard event: the row offers "Разрешить удаления…".
+    pub guard: bool,
+    /// Link (Drive path) the event belongs to; empty means all links.
+    pub link: String,
 }
 
 /// Shown when the clicked row is no longer in the current data.
@@ -148,7 +152,7 @@ impl JournalState {
     pub fn rows(&self, now: i64) -> Vec<UiEvent> {
         self.events.iter().map(|e| {
             let text = if e.path.is_empty() { kind_text(&e.kind) } else { format!("{} {}", kind_text(&e.kind), e.path) };
-            UiEvent { text, detail: e.detail.clone(), who: e.link.clone(), ago: fmt_ago(e.ts, now), level: level_num(&e.level) }
+            UiEvent { text, detail: e.detail.clone(), who: e.link.clone(), ago: fmt_ago(e.ts, now), level: level_num(&e.level), guard: e.kind == "guard", link: e.link.clone() }
         }).collect()
     }
 
@@ -237,7 +241,7 @@ mod tests {
         e2.detail = "boom".into();
         s.events = vec![ev(2, 999_000, "download", "a.txt", "warn"), e2, ev(3, 0, "x", "", "weird")];
         let r = s.rows(1_000_000);
-        assert_eq!(r[0], UiEvent { text: "Скачано a.txt".into(), detail: String::new(), who: "L1".into(), ago: "16 мин".into(), level: 1 });
+        assert_eq!(r[0], UiEvent { text: "Скачано a.txt".into(), detail: String::new(), who: "L1".into(), ago: "16 мин".into(), level: 1, guard: false, link: "L1".into() });
         assert_eq!((r[1].text.as_str(), r[1].detail.as_str(), r[1].ago.as_str(), r[1].level), ("Ошибка", "boom", "вчера", 2));
         assert_eq!(r[2].level, 0);
     }
