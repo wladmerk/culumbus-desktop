@@ -24,6 +24,9 @@ mkdir -p "$out"; out="$(cd "$out" && pwd)"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 [ -f "$bin" ] || { echo "no such daemon binary: $bin" >&2; exit 1; }
 [ -f "$ui" ] || { echo "no such ui binary: $ui" >&2; exit 1; }
+# The daemon compares its compiled-in version with GitHub releases (`culumbus update`): it must be built with
+# CULUMBUS_BUILD_VERSION=<package version>, otherwise a 0.3.6~devN package would call itself 0.3.6.
+grep -aqF -- "$ver" "$bin" || { echo "the daemon binary does not contain the version $ver: rebuild it with CULUMBUS_BUILD_VERSION=$ver" >&2; exit 1; }
 # glibc floor: default 2.35, raised to what the daemon and the window binaries really need
 glibc=2.35
 for b in "$bin" "$ui"; do

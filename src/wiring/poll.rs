@@ -80,6 +80,7 @@ pub(crate) fn apply(ui: &MainWindow, s: &Snap, selected: i64, shown_acc: &Cell<i
     let (lines, stale) = model::allow::with_dialog(|d| (d.lines(), d.stale(&s.guards)));
     ui.set_ad_list(SharedString::from(lines));
     ui.set_ad_stale(stale);
+    ui.set_update_version(SharedString::from(s.update_latest.as_str()));
     ui.set_no_account(model::status::no_accounts(s));
     ui.set_conn_banner(SharedString::from(model::status::conn_banner(s.connected)));
     // Status tiles: totals over all links, not per account

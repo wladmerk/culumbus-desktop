@@ -33,6 +33,8 @@ pub struct Snap {
     pub guards: Vec<crate::model::allow::GuardLink>,
     /// Paths replaced by symlinks and left alone, summed over the reports of the last pass.
     pub symlinks: i64,
+    /// Version offered by GitHub when the daemon reports a newer one; empty when there is no update.
+    pub update_latest: String,
 }
 
 /// Formats a byte count with binary units (B, KB, MB, GB, TB); negative counts count as zero.
@@ -70,6 +72,7 @@ pub fn parse_status(st: &Value) -> Snap {
         let signed_in = acc.map_or(false, |x| x["signed_in"].as_bool().unwrap_or(false) && x["state"].as_str() != Some("needs_reauth"));
         s.guards.push(crate::model::allow::GuardLink { account, link: link.to_string(), mail, count: g["dels"].as_i64(), paused, signed_in });
     }
+    s.update_latest = parse_update(&st["update"]);
     let reports = st["last_pass"]["result"]["reports"].as_array().cloned().unwrap_or_default();
     s.symlinks = reports.iter().map(|r| r["symlinks"].as_i64().unwrap_or(0).max(0)).sum();
     for a in st["accounts"].as_array().cloned().unwrap_or_default() {
@@ -100,6 +103,14 @@ pub fn parse_status(st: &Value) -> Snap {
         s.links.push((acc, path.clone(), l["local_dir"].as_str().unwrap_or("").to_string(), status, kind));
     }
     s
+}
+
+/// Version of an available update from the daemon's `update` object; empty for null, absent or `available: false`.
+pub fn parse_update(u: &Value) -> String {
+    if u["available"].as_bool() != Some(true) {
+        return String::new();
+    }
+    u["latest"].as_str().unwrap_or("").trim().to_string()
 }
 
 /// Quiet note about paths replaced by symlinks; empty when there are none.
@@ -162,6 +173,21 @@ pub fn action_ok_ticks(text: &str, kind: i32) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn parses_update_field() {
+        use super::parse_update;
+        use serde_json::json;
+        let full = json!({"current":"0.3.6~dev14","latest":"0.3.7","available":true,"asset":"culumbus-0.3.7-1.x86_64.rpm","checked_at":1766000000});
+        assert_eq!(parse_update(&full), "0.3.7");
+        assert_eq!(parse_update(&json!({"latest":"0.3.7","available":false})), "");
+        assert_eq!(parse_update(&json!({"latest":"0.3.7"})), "");
+        assert_eq!(parse_update(&json!(null)), "");
+        assert_eq!(parse_update(&json!({"available":true})), "");
+        assert_eq!(super::parse_status(&json!({"update": full})).update_latest, "0.3.7");
+        assert_eq!(super::parse_status(&json!({"version":"1"})).update_latest, "");
+        assert_eq!(super::parse_status(&json!({"update": null})).update_latest, "");
+    }
+
     use super::*;
     use serde_json::json;
 

@@ -34,6 +34,15 @@ pub fn connect(ui: &MainWindow, api: &Arc<Api>, action_ticks: &Arc<AtomicU32>) {
         });
     }
     {
+        let (ui_w, action_ticks) = (ui.as_weak(), action_ticks.clone());
+        ui.on_update_now(move || {
+            // the terminal opens in its own process; a missing terminal is reported in the banner
+            if let Err(e) = crate::terminal::launch_update() {
+                show_action_result(ui_w.clone(), action_ticks.clone(), e, 2);
+            }
+        });
+    }
+    {
         let (api, ui_w, action_ticks) = (api.clone(), ui.as_weak(), action_ticks.clone());
         ui.on_sync_now(move || {
             let (api, ui_w, action_ticks) = (api.clone(), ui_w.clone(), action_ticks.clone());

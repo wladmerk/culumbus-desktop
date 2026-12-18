@@ -12,6 +12,7 @@ mod debug;
 mod model;
 mod pages;
 mod single;
+mod terminal;
 mod wiring;
 
 type Loaded = (i64, String, Result<Children, String>);

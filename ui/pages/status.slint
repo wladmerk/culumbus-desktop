@@ -3,6 +3,7 @@ import { T } from "../theme.slint";
 import { ListView } from "std-widgets.slint";
 import { Pill, Btn } from "../components.slint";
 import { GuardChip } from "../guard-banner.slint";
+import { UpdateChip } from "../update-chip.slint";
 import { LinkRow } from "../types.slint";
 
 // One summary tile: small caption above a bold value.
@@ -35,10 +36,12 @@ export component StatusPage inherits Rectangle {
     in property <string> chip;       // non-empty: short green result chip next to the title
     in property <string> guard-text: "";   // "Защита: N" when the guard stopped links, else empty
     in property <string> symlinks-text: "";   // quiet note about skipped symlinks, empty when none
+    in property <string> update-version: "";   // version offered by GitHub, empty when up to date
     in property <bool> narrow: false;  // narrow window: smaller header buttons so the guard marker fits in the same row
     callback sync-now();
     callback relogin();
     callback allow-deletes();
+    callback update();
 
     VerticalLayout {
         padding: 18px; padding-left: 22px; padding-right: 22px; spacing: 4px;
@@ -58,6 +61,8 @@ export component StatusPage inherits Rectangle {
                     // the note shares the subtitle row, so it never changes the layout height
                     Text { text: root.subtitle; color: T.muted; font-size: 13px; overflow: elide; horizontal-stretch: 0; }
                     Text { text: root.symlinks-text; color: T.muted; font-size: 13px; overflow: elide; horizontal-stretch: 1; }
+                    // reserved slot: the chip only toggles visible, so the row never changes size
+                    UpdateChip { version: root.update-version; compact: root.narrow; update() => { root.update(); } }
                 }
             }
             VerticalLayout { alignment: center; GuardChip { text: root.guard-text; compact: root.narrow; allow() => { root.allow-deletes(); } } }

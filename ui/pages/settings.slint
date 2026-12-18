@@ -53,12 +53,14 @@ export component SettingsPage inherits Rectangle {
     in property <int> lang-index: 0;       // 0 auto, 1 russian, 2 english, 3 deutsch
     in property <bool> tray-on: true;
     in property <bool> autostart-on: false;
+    in property <bool> update-check-on: true;
     in property <string> notice;           // non-empty: warning banner under the title
     callback set-conflict(int);
     callback set-poll(string);
     callback set-lang(int);
     callback set-tray(bool);
     callback set-autostart(bool);
+    callback set-update-check(bool);
     callback open-help();
     callback open-report();
     // Ignore rules card
@@ -147,6 +149,17 @@ export component SettingsPage inherits Rectangle {
                     text: "Запускать при входе";
                     checked: root.autostart-on;
                     toggled => { root.set-autostart(self.checked); }
+                }
+            }
+
+            // 4b. Updates
+            Card {
+                title: "Обновления";
+                hint: "Раз в сутки программа спрашивает GitHub, вышла ли новая версия. GitHub видит только сам запрос. Ничего не ставится без вашего пароля.";
+                Switch {
+                    text: "Проверять обновления на GitHub";
+                    checked: root.update-check-on;
+                    toggled => { root.set-update-check(self.checked); }
                 }
             }
 

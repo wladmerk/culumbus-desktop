@@ -48,7 +48,11 @@ jobs:
         env:
           CULUMBUS_GOOGLE_CLIENT_ID: ${{ secrets.CULUMBUS_GOOGLE_CLIENT_ID }}
           CULUMBUS_GOOGLE_CLIENT_SECRET: ${{ secrets.CULUMBUS_GOOGLE_CLIENT_SECRET }}
-        run: cargo build --release --locked
+          # the update check compares this compiled-in version with the latest GitHub release
+          CULUMBUS_BUILD_VERSION: ${{ github.ref_name }}
+        run: |
+          export CULUMBUS_BUILD_VERSION="${CULUMBUS_BUILD_VERSION#v}"
+          cargo build --release --locked
       - name: Сборка окна (Slint)
         run: cargo build --release --locked
       - name: Пакеты deb и rpm

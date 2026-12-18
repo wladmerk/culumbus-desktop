@@ -14,6 +14,8 @@ pub struct Settings {
     pub ignore_defaults: String,
     pub tray: String,
     pub tray_style: String,
+    /// "on"/"off"; empty (older daemon or unknown) counts as on.
+    pub update_check: String,
     pub lang: String,
     /// There is no `theme` key in the daemon's KEYS; kept empty for the window.
     pub theme: String,
@@ -24,9 +26,8 @@ fn value_of(v: &Value, key: &str) -> String {
     v.get("settings")
         .and_then(|s| s.get(key))
         .and_then(|e| e.get("value"))
-        .and_then(|x| x.as_str())
-        .unwrap_or("")
-        .to_string()
+        .and_then(|x| x.as_str().map(str::to_string).or_else(|| x.as_bool().map(|b| if b { "on" } else { "off" }.to_string())))
+        .unwrap_or_default()
 }
 
 /// Parses the JSON answer of `GET /api/settings`.
@@ -40,6 +41,7 @@ pub fn parse_settings(v: &Value) -> Settings {
         ignore_defaults: value_of(v, "ignore-defaults"),
         tray: value_of(v, "tray"),
         tray_style: value_of(v, "tray-style"),
+        update_check: value_of(v, "update-check"),
         lang: value_of(v, "lang"),
         theme: String::new(),
     }

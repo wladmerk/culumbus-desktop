@@ -30,6 +30,7 @@ pub(crate) fn refresh_settings(ui: &MainWindow, st: &SettingsState, with_poll: b
     ui.set_s_lang(st.lang_idx());
     ui.set_s_tray(st.tray_on());
     ui.set_s_autostart(st.autostart);
+    ui.set_s_update_check(st.update_check_on());
     ui.set_s_notice(st.notice.clone().into());
     ui.set_ign_defaults_on(st.ignore.defaults_on);
     ui.set_ign_defaults_n(st.ignore.defaults.len() as i32);
@@ -136,6 +137,15 @@ pub(crate) fn connect(
             let v = if on { "on" } else { "off" };
             let req = st.borrow().set_request("tray", v);
             save_setting(&ui, &api, &stx, &st, "tray", v, req);
+        });
+    }
+    {
+        let (api, ui_w, st, stx) = (api.clone(), ui.as_weak(), settings.clone(), stx.clone());
+        ui.on_settings_set_update_check(move |on| {
+            let Some(ui) = ui_w.upgrade() else { return };
+            let v = if on { "on" } else { "off" };
+            let req = st.borrow().set_request("update-check", v);
+            save_setting(&ui, &api, &stx, &st, "update-check", v, req);
         });
     }
     {

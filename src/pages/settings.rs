@@ -86,6 +86,7 @@ impl SettingsState {
             "poll-interval" if !poll_ok(value) => return Err("Интервал: от 5 до 3600 секунд".into()),
             "lang" if !matches!(value, "auto" | "ru" | "en" | "de") => return Err("Неизвестный язык".into()),
             "tray" if !matches!(value, "on" | "off") => return Err("Значок в трее: on или off".into()),
+            "update-check" if !matches!(value, "on" | "off") => return Err("Проверка обновлений: on или off".into()),
             _ => {}
         }
         Ok(Request { path: "/api/settings".into(), body: json!({"key": key, "value": value}), label: key.into() })
@@ -103,6 +104,7 @@ impl SettingsState {
             "poll-interval" => self.settings.poll_interval = v,
             "lang" => self.settings.lang = v,
             "tray" => self.settings.tray = v,
+            "update-check" => self.settings.update_check = v,
             "root" => self.settings.root = v,
             _ => {}
         }
@@ -119,6 +121,11 @@ impl SettingsState {
 
     pub fn lang_idx(&self) -> i32 {
         lang_index(&self.settings.lang)
+    }
+
+    /// Empty value counts as on (the daemon default).
+    pub fn update_check_on(&self) -> bool {
+        self.settings.update_check != "off"
     }
 
     /// Empty value counts as on (the daemon default).
@@ -146,7 +153,21 @@ mod tests {
         assert!(s.set_request("lang", "xx").is_err());
         assert!(s.set_request("tray", "off").is_ok());
         assert!(s.set_request("tray", "maybe").is_err());
+        assert_eq!(s.set_request("update-check", "off").unwrap().body, json!({"key": "update-check", "value": "off"}));
+        assert!(s.set_request("update-check", "maybe").is_err());
         assert_eq!(SettingsState::autostart_request(true).body, json!({"enabled": true}));
+    }
+
+    #[test]
+    fn update_check_default_on_and_follows_daemon() {
+        let mut s = SettingsState::default();
+        assert!(s.update_check_on());
+        s.apply_loaded(&json!({"settings": {"update-check": {"value": "off"}}}));
+        assert!(!s.update_check_on());
+        s.apply_loaded(&json!({"settings": {"update-check": {"value": true}}}));
+        assert!(s.update_check_on());
+        s.saved("update-check", "off");
+        assert!(!s.update_check_on());
     }
 
     #[test]

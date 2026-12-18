@@ -1,0 +1,18 @@
+// Slim, fixed-size marker in the subtitle row of "Состояние": "Доступна версия X · Обновить" (narrow window: "↑ X").
+// Like GuardChip it keeps its place reserved (only visible toggles) and its width depends only on the window width.
+import { T } from "theme.slint";
+
+export component UpdateChip inherits Rectangle {
+    in property <string> version;   // empty: hidden (the space stays reserved)
+    in property <bool> compact: false;
+    callback update();
+    width: root.compact ? 72px : 230px; height: 22px; border-radius: 11px;
+    visible: root.version != "";
+    background: T.accent.with-alpha(0.16); border-width: 1px; border-color: T.accent;
+    Text {
+        text: root.compact ? "↑ " + root.version : "Доступна версия " + root.version + " · Обновить"; color: T.text; font-size: 12px; font-weight: 800;
+        horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+        x: 6px; width: parent.width - 12px; height: parent.height;
+    }
+    TouchArea { enabled: root.version != ""; clicked => { root.update(); } }
+}
