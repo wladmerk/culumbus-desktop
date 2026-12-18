@@ -1,17 +1,22 @@
 name: release
 # Выпуск: git tag vX.Y.Z && git push origin vX.Y.Z  ->  пакеты deb и rpm (x86_64) с демоном culumbus и окном culumbus-ui в Releases.
-# Демон собирается из репозитория culumbus-cli (ref в файле CORE_REF), окно из этого репозитория.
+# Демон собирается из репозитория culumbus-cli (тег vX.Y.Z или полный SHA коммита в файле CORE_REF, ветки не допускаются), окно из этого репозитория.
+# Сборка идёт с правами только на чтение; токен записи есть лишь у задания release, которое ничего не собирает.
 # Собирается на Ubuntu 22.04 (glibc 2.35), чтобы пакеты запускались на Debian 12+ и свежих Fedora.
 on:
   push:
     tags: ["v*"]
 permissions:
-  contents: write
+  contents: read
 jobs:
   package:
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Проверка версии
         run: |
           v="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
@@ -26,13 +31,18 @@ jobs:
         id: core
         run: |
           ref="$(tr -d '[:space:]' < CORE_REF)"
-          echo "ref=${ref:-master}" >> "$GITHUB_OUTPUT"
+          if ! printf '%s' "$ref" | grep -Eq '^(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$'; then
+            echo "CORE_REF должен быть тегом vX.Y.Z или полным SHA коммита, а не веткой (сейчас: '$ref')"
+            exit 1
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - name: Исходники демона (culumbus-cli)
         uses: actions/checkout@v4
         with:
           repository: wladmerk/culumbus-cli
           ref: ${{ steps.core.outputs.ref }}
           path: core
+          persist-credentials: false
       - name: Сборка демона
         working-directory: core
         env:
@@ -48,9 +58,27 @@ jobs:
           cd dist
           for f in *.deb *.rpm; do sha256sum "$f" > "$f.sha256"; done
           ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.sha256
+          if-no-files-found: error
+  release:
+    needs: package
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
       - name: Релиз
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
-          gh release create "$GITHUB_REF_NAME" *.deb *.rpm *.sha256 --title "$GITHUB_REF_NAME" --generate-notes
+          gh release create "$GITHUB_REF_NAME" *.deb *.rpm *.sha256 --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
