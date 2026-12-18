@@ -212,12 +212,26 @@ fn spawn_pick(api: &Arc<Api>, tx: &Sender<(u64, Result<Value, String>)>, seq: u6
     });
 }
 
+/// Debug-only environment variable: the value is returned only when `CULUMBUS_DEBUG` is exactly "1".
+/// `get` reads the environment (injected so tests do not touch the process environment).
+fn debug_env_with(get: impl Fn(&str) -> Option<String>, name: &str) -> Option<String> {
+    if get("CULUMBUS_DEBUG").as_deref() == Some("1") {
+        get(name)
+    } else {
+        None
+    }
+}
+
+fn debug_env(name: &str) -> Option<String> {
+    debug_env_with(|n| std::env::var(n).ok(), name)
+}
+
 fn main() {
     // Window id for Wayland/X11, matches StartupWMClass=culumbus-ui in the desktop entry.
     let _ = slint::set_xdg_app_id("culumbus-ui");
     // Single instance (off for snapshots so checks do not disturb a running window).
     let mut listener = None;
-    if std::env::var_os("CULUMBUS_SNAPSHOT").is_none() {
+    if debug_env("CULUMBUS_SNAPSHOT").is_none() {
         match single::claim(&single::default_socket_path()) {
             Ok(single::Role::Second) => {
                 eprintln!("culumbus-ui: already running, raised the open window");
@@ -245,21 +259,20 @@ fn main() {
         });
     }
     // debug only: CULUMBUS_RELOGIN=1 opens the login page in "sign in again" mode (for snapshots)
-    if std::env::var("CULUMBUS_DEBUG").is_ok_and(|v| v == "1") && std::env::var("CULUMBUS_RELOGIN").is_ok_and(|v| v == "1") {
+    if debug_env("CULUMBUS_RELOGIN").as_deref() == Some("1") {
         ui.set_lg_relogin(true);
     }
     // CULUMBUS_PAGE=status|folders|journal|settings: open that page at start (only for checking the look with snapshots)
-    if let Ok(page) = std::env::var("CULUMBUS_PAGE") {
+    if let Some(page) = debug_env("CULUMBUS_PAGE") {
         ui.set_page(SharedString::from(page));
     }
     // Snapshot helpers, debug only: CULUMBUS_WIN_H=<px> sets the window height (to see the bottom of long pages),
     // CULUMBUS_FILE_LIMIT=<n> replaces the "show N files" threshold (to see the "Показать ещё файлы" line with few files).
-    let debug_env = std::env::var("CULUMBUS_DEBUG").is_ok_and(|v| v == "1");
-    if let Some(h) = std::env::var("CULUMBUS_WIN_H").ok().and_then(|v| v.parse::<f32>().ok()).filter(|h| debug_env && *h >= 380.0 && *h <= 4000.0) {
+    if let Some(h) = debug_env("CULUMBUS_WIN_H").and_then(|v| v.parse::<f32>().ok()).filter(|h| *h >= 380.0 && *h <= 4000.0) {
         ui.window().set_size(slint::LogicalSize::new(1000.0, h));
     }
     // debug only: open the replace-keys form at start (for snapshots)
-    if debug_env && std::env::var("CULUMBUS_LOGIN_EDIT").is_ok_and(|v| v == "1") {
+    if debug_env("CULUMBUS_LOGIN_EDIT").as_deref() == Some("1") {
         ui.set_lg_editing(true);
     }
     let selected = Rc::new(Cell::new(0i64));
@@ -270,7 +283,7 @@ fn main() {
     let shown_acc = Rc::new(Cell::new(0i64));
     let acct_root_busy = Rc::new(Cell::new(false));
     let folders = Rc::new(RefCell::new(FoldersState::default()));
-    folders.borrow_mut().tree.default_limit = std::env::var("CULUMBUS_FILE_LIMIT").ok().and_then(|v| v.parse::<usize>().ok()).filter(|n| debug_env && *n > 0);
+    folders.borrow_mut().tree.default_limit = debug_env("CULUMBUS_FILE_LIMIT").and_then(|v| v.parse::<usize>().ok()).filter(|n| *n > 0);
     let tree_model = Rc::new(VecModel::<TreeRow>::default());
     ui.set_tree_rows(ModelRc::from(tree_model.clone()));
     let changes_model = Rc::new(VecModel::<ChangeRow>::default());
@@ -701,16 +714,15 @@ fn main() {
     }
     // CULUMBUS_CHECK=path1,path2: tick these tree paths once the root is loaded; CULUMBUS_APPLY=1: then press Apply
     // These hooks press buttons and change ticks by themselves, so they work only with CULUMBUS_DEBUG=1.
-    let debug_on = std::env::var("CULUMBUS_DEBUG").is_ok_and(|v| v == "1");
-    let debug_checks: Vec<String> = std::env::var("CULUMBUS_CHECK").ok().filter(|_| debug_on).map(|v| v.split(',').filter(|p| !p.is_empty()).map(String::from).collect()).unwrap_or_default();
-    let debug_apply = debug_on && std::env::var("CULUMBUS_APPLY").is_ok();
+    let debug_checks: Vec<String> = debug_env("CULUMBUS_CHECK").map(|v| v.split(',').filter(|p| !p.is_empty()).map(String::from).collect()).unwrap_or_default();
+    let debug_apply = debug_env("CULUMBUS_APPLY").is_some();
     // CULUMBUS_PICK=<drive path>: after the ticks open the folder dialog for it; CULUMBUS_PICK_CHOOSE=<abs path>: after its first listing choose that folder (then APPLY runs)
     // CULUMBUS_OPEN=path1,path2: expand these folders (and their parents) once the root is loaded
-    let debug_open: Vec<String> = std::env::var("CULUMBUS_OPEN").ok().filter(|_| debug_on).map(|v| v.split(',').filter(|p| !p.is_empty()).map(String::from).collect()).unwrap_or_default();
+    let debug_open: Vec<String> = debug_env("CULUMBUS_OPEN").map(|v| v.split(',').filter(|p| !p.is_empty()).map(String::from).collect()).unwrap_or_default();
     let debug_open_todo = Cell::new(!debug_open.is_empty());
     // CULUMBUS_PICK=@root opens the dialog for the account root folder
-    let debug_pick = std::env::var("CULUMBUS_PICK").ok().filter(|p| debug_on && !p.is_empty()).map(|p| if p == "@root" { pages::fs::ROOT_TARGET.to_string() } else { p });
-    let debug_choose = std::env::var("CULUMBUS_PICK_CHOOSE").ok().filter(|p| debug_on && !p.is_empty());
+    let debug_pick = debug_env("CULUMBUS_PICK").filter(|p| !p.is_empty()).map(|p| if p == "@root" { pages::fs::ROOT_TARGET.to_string() } else { p });
+    let debug_choose = debug_env("CULUMBUS_PICK_CHOOSE").filter(|p| !p.is_empty());
     let (dbg_picker, dbg_dirs) = (picker.clone(), dirs_model.clone());
     let debug_done = Cell::new(0u8);
     let timer = slint::Timer::default();
@@ -728,8 +740,8 @@ fn main() {
         let (login, gtx) = (login.clone(), gtx.clone());
         let (report, rptx) = (report.clone(), rptx.clone());
         let mut r_open = false;
-        let dbg_note = std::env::var("CULUMBUS_REPORT_NOTE").ok().filter(|_| debug_on);
-        let dbg_save = debug_on && std::env::var("CULUMBUS_REPORT_SAVE").is_ok();
+        let dbg_note = debug_env("CULUMBUS_REPORT_NOTE");
+        let dbg_save = debug_env("CULUMBUS_REPORT_SAVE").is_some();
         let (mut dbg_note_todo, mut dbg_save_todo) = (dbg_note.is_some(), dbg_save);
         let (mut g_ticks, mut g_inflight) = (0u32, false);
         let (mut s_ticks, mut s_inflight) = (0u32, false);
@@ -1152,9 +1164,9 @@ fn main() {
     }
     // CULUMBUS_SNAPSHOT=/path/x.ppm: save a picture of the window after CULUMBUS_SNAPSHOT_DELAY seconds (default 2) and quit (for checking the layout without a screen grab)
     let snap_timer = slint::Timer::default();
-    if let Some(path) = std::env::var_os("CULUMBUS_SNAPSHOT") {
+    if let Some(path) = debug_env("CULUMBUS_SNAPSHOT") {
         let ui_w = ui.as_weak();
-        let delay = std::env::var("CULUMBUS_SNAPSHOT_DELAY").ok().and_then(|v| v.parse::<f64>().ok()).filter(|s| *s >= 0.0).unwrap_or(2.0);
+        let delay = debug_env("CULUMBUS_SNAPSHOT_DELAY").and_then(|v| v.parse::<f64>().ok()).filter(|s| *s >= 0.0).unwrap_or(2.0);
         snap_timer.start(slint::TimerMode::SingleShot, Duration::from_secs_f64(delay), move || {
             if let Some(ui) = ui_w.upgrade() {
                 if let Ok(buf) = ui.window().take_snapshot() {
@@ -1248,5 +1260,32 @@ mod layout_tests {
         ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: esc.clone() });
         ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text: esc });
         assert_eq!(cancelled.get(), 1, "Esc must act as Cancel");
+    }
+}
+
+#[cfg(test)]
+mod debug_env_tests {
+    use super::debug_env_with;
+
+    fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+        move |n| pairs.iter().find(|(k, _)| *k == n).map(|(_, v)| v.to_string())
+    }
+
+    #[test]
+    fn value_only_with_debug_one() {
+        let on = [("CULUMBUS_DEBUG", "1"), ("CULUMBUS_PAGE", "status")];
+        assert_eq!(debug_env_with(env(&on), "CULUMBUS_PAGE").as_deref(), Some("status"));
+        assert_eq!(debug_env_with(env(&on), "CULUMBUS_SNAPSHOT"), None);
+    }
+
+    #[test]
+    fn none_without_exact_debug_one() {
+        for dbg in [None, Some("0"), Some(""), Some("true"), Some("11")] {
+            let mut pairs = vec![("CULUMBUS_SNAPSHOT", "/tmp/x.ppm")];
+            if let Some(d) = dbg {
+                pairs.push(("CULUMBUS_DEBUG", d));
+            }
+            assert_eq!(debug_env_with(env(&pairs), "CULUMBUS_SNAPSHOT"), None, "debug={dbg:?}");
+        }
     }
 }
