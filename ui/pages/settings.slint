@@ -1,4 +1,4 @@
-// Settings page: conflicts, cloud polling, language, startup, root folder, help and login.
+// Settings page: conflicts, cloud polling, language, startup, ignore rules, help and report.
 import { T } from "../theme.slint";
 import { ScrollView, LineEdit, Switch, ListView } from "std-widgets.slint";
 import { Btn } from "../components.slint";
@@ -54,14 +54,12 @@ export component SettingsPage inherits Rectangle {
     in property <bool> tray-on: true;
     in property <bool> autostart-on: false;
     in property <string> notice;           // non-empty: warning banner under the title
-    in property <string> root-text;        // empty: shown as "не задана"
     callback set-conflict(int);
     callback set-poll(string);
     callback set-lang(int);
     callback set-tray(bool);
     callback set-autostart(bool);
     callback open-help();
-    callback open-login();
     callback open-report();
     // Ignore rules card
     in property <[string]> ign-rules;
@@ -152,18 +150,7 @@ export component SettingsPage inherits Rectangle {
                 }
             }
 
-            // 5. Root folder (read only here)
-            Card {
-                title: "Корневая папка";
-                hint: "Папки подключаются внутрь неё. Изменить её можно на странице «Папки»";
-                Text {
-                    text: root.root-text == "" ? "не задана" : root.root-text;
-                    color: T.text; font-size: 13px;
-                    overflow: elide;
-                }
-            }
-
-            // 5b. Ignored files
+            // 5. Ignored files
             Card {
                 title: "Игнорируемые файлы";
                 hint: "Игнорируемые файлы не загружаются, не скачиваются и никогда не удаляются. Синтаксис как в gitignore: *.log, /build, cache/, **/node_modules, !keep.log.";
@@ -236,11 +223,10 @@ export component SettingsPage inherits Rectangle {
                 if root.ign-error != "": Text { text: root.ign-error; color: T.warn; font-size: 13px; wrap: word-wrap; }
             }
 
-            // 6. Help, login and version
+            // 6. Help and report
             HorizontalLayout {
                 spacing: 10px; alignment: start;
                 Btn { text: "Справка"; primary: false; clicked => { root.open-help(); } }
-                Btn { text: "Вход в Google"; primary: false; clicked => { root.open-login(); } }
                 Btn { text: "Сообщить о проблеме"; primary: false; clicked => { root.open-report(); } }
             }
         }

@@ -39,6 +39,8 @@ enum ConfMsg { Conflicts(Result<Value, String>), Note(String) }
 /// (account, request label, result) of a root-files / account-folder request.
 /// (account, token of the request, label, requested value, files_off flag of the answer, result)
 type RootDone = (i64, u64, String, String, bool, Result<(), String>);
+/// Answer of a folder save from the Account page: (account, requested folder, folder before, links of the account, files_off flag, result).
+type AccountRootDone = (i64, String, String, i64, bool, Result<(), String>);
 type Applied = (i64, Vec<String>, Vec<String>);
 
 /// Messages from settings worker threads to the UI thread.
@@ -159,7 +161,7 @@ fn show_action_result(ui_w: slint::Weak<MainWindow>, ticks: Arc<AtomicU32>, text
 }
 
 /// Shows the snapshot and returns the account that is really selected.
-fn apply(ui: &MainWindow, s: &Snap, selected: i64) -> i64 {
+fn apply(ui: &MainWindow, s: &Snap, selected: i64, shown_acc: &Cell<i64>) -> i64 {
     let sel = if s.accounts.iter().any(|a| a.0 == selected) { selected } else { s.accounts.first().map_or(0, |a| a.0) };
     let accs: Vec<Acc> = s
         .accounts
@@ -177,8 +179,23 @@ fn apply(ui: &MainWindow, s: &Snap, selected: i64) -> i64 {
     ui.set_paused(s.paused);
     let bad = s.accounts.iter().find(|a| a.0 == sel).map_or(false, |a| a.3 == 2);
     let info = s.acc_info.iter().find(|i| i.id == sel);
-    ui.set_account_mail(SharedString::from(mail_of(s, sel)));
-    ui.set_account_root(SharedString::from(info.map(|i| i.root.clone()).unwrap_or_default()));
+    // The folder field follows the daemon only when the account or its saved folder changed,
+    // so the 1-second poll never overwrites text the user is typing.
+    let new_root = info.map(|i| i.root.clone()).unwrap_or_default();
+    let real = s.connected && !s.accounts.is_empty();
+    let edit = pages::fs::account_root_update(shown_acc.get(), real, if real { sel } else { 0 }, ui.get_account_root().as_str(), &new_root);
+    if edit.real {
+        shown_acc.set(sel);
+        ui.set_account_mail(SharedString::from(mail_of(s, sel)));
+        if edit.follow {
+            ui.set_account_root_edit(SharedString::from(new_root.clone()));
+        }
+        if edit.reset {
+            ui.set_account_root_result("".into());
+            ui.set_account_notice("".into());
+        }
+        ui.set_account_root(SharedString::from(new_root));
+    }
     ui.set_account_links(info.map_or(0, |i| i.links as i32));
     ui.set_account_signed_in(info.map_or(true, |i| i.signed_in));
     ui.set_account_paused(info.map_or(false, |i| i.paused));
@@ -313,7 +330,6 @@ fn refresh_settings(ui: &MainWindow, st: &SettingsState, with_poll: bool) {
     ui.set_s_tray(st.tray_on());
     ui.set_s_autostart(st.autostart);
     ui.set_s_notice(st.notice.clone().into());
-    ui.set_s_root(st.settings.root.clone().into());
     ui.set_ign_defaults_on(st.ignore.defaults_on);
     ui.set_ign_defaults_n(st.ignore.defaults.len() as i32);
     ui.set_ign_busy(st.ign_busy);
@@ -458,6 +474,9 @@ fn main() {
     let last = Rc::new(RefCell::new(Snap::default()));
     // account actually shown after the last apply (selected may point to a vanished account)
     let eff_sel = Rc::new(Cell::new(0i64));
+    // last real account id shown on the Account page (for the folder field), and the Account-page root save in flight
+    let shown_acc = Rc::new(Cell::new(0i64));
+    let acct_root_busy = Rc::new(Cell::new(false));
     let folders = Rc::new(RefCell::new(FoldersState::default()));
     folders.borrow_mut().tree.default_limit = std::env::var("CULUMBUS_FILE_LIMIT").ok().and_then(|v| v.parse::<usize>().ok()).filter(|n| debug_env && *n > 0);
     let tree_model = Rc::new(VecModel::<TreeRow>::default());
@@ -766,6 +785,49 @@ fn main() {
     }
     let (atx, arx) = channel::<Applied>();
     let (rtx, rrx) = channel::<RootDone>();
+    // Account page: save the account's folder on this computer (same validation and request as the Folders page).
+    let (artx, arrx) = channel::<AccountRootDone>();
+    {
+        let (api, ui_w, eff_sel, artx, folders, acct_root_busy) = (api.clone(), ui.as_weak(), eff_sel.clone(), artx.clone(), folders.clone(), acct_root_busy.clone());
+        ui.on_account_save_root(move |v| {
+            let Some(ui) = ui_w.upgrade() else { return };
+            let acc = eff_sel.get();
+            if ui.get_account_busy() || acc == 0 { return; }
+            let folders_busy = { let st = folders.borrow(); st.busy || st.root_busy };
+            if pages::fs::root_ops_blocked(acct_root_busy.get(), folders_busy) {
+                ui.set_account_notice("Подождите: на странице «Папки» идёт операция.".into());
+                return;
+            }
+            let p = match pages::folders::valid_root(v.as_str()) {
+                Ok(p) => p,
+                Err(e) => {
+                    ui.set_account_notice(e.into());
+                    ui.set_account_root_result("".into());
+                    return;
+                }
+            };
+            let req = pages::folders::root_request(acc, &p);
+            let (old_root, links) = (ui.get_account_root().to_string(), ui.get_account_links() as i64);
+            ui.set_account_busy(true);
+            acct_root_busy.set(true);
+            ui.set_account_notice("".into());
+            ui.set_account_root_result("".into());
+            let (api, artx) = (api.clone(), artx.clone());
+            std::thread::spawn(move || {
+                let res = api.post_json(&req.path, &req.body);
+                let files_off = res.as_ref().map_or(false, model::tree::parse_root_files_off);
+                let _ = artx.send((acc, p, old_root, links, files_off, res.map(|_| ())));
+            });
+        });
+    }
+    {
+        let ui_w = ui.as_weak();
+        ui.on_account_pick_root(move || {
+            if let Some(ui) = ui_w.upgrade() {
+                if !ui.get_account_busy() { ui.invoke_folders_pick_local(pages::fs::ACCOUNT_ROOT_TARGET.into()); }
+            }
+        });
+    }
     let (ltx, lrx) = std::sync::mpsc::channel::<Loaded>();
     let (ftx, frx) = channel::<FilesLoaded>();
     let (dtx, drx) = channel::<FileDone>();
@@ -786,12 +848,13 @@ fn main() {
     }
     {
         let (api, ui_w, folders, tree_model, dtx) = (api.clone(), ui.as_weak(), folders.clone(), tree_model.clone(), dtx.clone());
+        let acct_root_busy = acct_root_busy.clone();
         let (changes_model, result) = (changes_model.clone(), result.clone());
         ui.on_folders_toggle_file(move |path, on| {
             let Some(ui) = ui_w.upgrade() else { return };
             let (account, gen, req) = {
                 let mut st = folders.borrow_mut();
-                if st.busy || st.root_busy { return; }
+                if pages::fs::root_ops_blocked(acct_root_busy.get(), st.busy || st.root_busy) { return; }
                 st.busy = true;
                 (st.account, st.gen, model::files::select_request(st.account, path.as_str(), on))
             };
@@ -802,12 +865,13 @@ fn main() {
     }
     {
         let (api, ui_w, folders, tree_model, dtx) = (api.clone(), ui.as_weak(), folders.clone(), tree_model.clone(), dtx.clone());
+        let acct_root_busy = acct_root_busy.clone();
         let (changes_model, result) = (changes_model.clone(), result.clone());
         ui.on_folders_select_all(move |folder, on| {
             let Some(ui) = ui_w.upgrade() else { return };
             let (account, gen, req) = {
                 let mut st = folders.borrow_mut();
-                if st.busy || st.root_busy { return; }
+                if pages::fs::root_ops_blocked(acct_root_busy.get(), st.busy || st.root_busy) { return; }
                 st.busy = true;
                 (st.account, st.gen, model::files::select_all_request(st.account, folder.as_str(), on))
             };
@@ -851,12 +915,13 @@ fn main() {
     }
     {
         let (api, ui_w, folders, tree_model, atx) = (api.clone(), ui.as_weak(), folders.clone(), tree_model.clone(), atx.clone());
+        let acct_root_busy = acct_root_busy.clone();
         let (changes_model, result) = (changes_model.clone(), result.clone());
         ui.on_folders_apply(move || {
             let Some(ui) = ui_w.upgrade() else { return };
             {
                 let st = folders.borrow();
-                if st.busy || st.root_busy || st.pending_count() == 0 { return; }
+                if pages::fs::root_ops_blocked(acct_root_busy.get(), st.busy || st.root_busy) || st.pending_count() == 0 { return; }
             }
             let planned = {
                 let st = folders.borrow();
@@ -884,10 +949,11 @@ fn main() {
         let (changes_model, result) = (changes_model.clone(), result.clone());
         let send: Rc<dyn Fn(Request)> = {
             let (api, ui_w, folders, tree_model, rtx) = (api.clone(), ui_w.clone(), folders.clone(), tree_model.clone(), rtx.clone());
+            let acct_root_busy = acct_root_busy.clone();
             let (changes_model, result) = (changes_model.clone(), result.clone());
             Rc::new(move |req: Request| {
                 let Some(ui) = ui_w.upgrade() else { return };
-                if folders.borrow().busy || folders.borrow().root_busy { return; }
+                if pages::fs::root_ops_blocked(acct_root_busy.get(), folders.borrow().busy || folders.borrow().root_busy) { return; }
                 let token = folders.borrow_mut().begin_root();
                 result.replace(String::new());
                 let (api, rtx, account) = (api.clone(), rtx.clone(), folders.borrow().account);
@@ -941,13 +1007,14 @@ fn main() {
     }
 
     {
+        let shown_acc = shown_acc.clone();
         let (ui_w, selected, last, eff_sel) = (ui.as_weak(), selected.clone(), last.clone(), eff_sel.clone());
         ui.on_select_account(move |i| {
             let ui = ui_w.unwrap();
             if let Some(a) = last.borrow().accounts.get(i as usize) {
                 selected.set(a.0);
             }
-            eff_sel.set(apply(&ui, &last.borrow(), selected.get()));
+            eff_sel.set(apply(&ui, &last.borrow(), selected.get(), &shown_acc));
         });
     }
     {
@@ -1032,6 +1099,8 @@ fn main() {
             let Some(ui) = ui_w.upgrade() else { return };
             let cur = if target.as_str() == pages::fs::ROOT_TARGET {
                 pages::fs::root_pick_start(ui.get_folders_root_edit().as_str(), |p| std::path::Path::new(p).is_dir())
+            } else if target.as_str() == pages::fs::ACCOUNT_ROOT_TARGET {
+                pages::fs::root_pick_start(ui.get_account_root_edit().as_str(), |p| std::path::Path::new(p).is_dir())
             } else {
                 folders.borrow().pending.changes.get(target.as_str()).filter(|c| c.mode == model::pending::Mode::Custom).map(|c| c.local.clone()).unwrap_or_default()
             };
@@ -1105,6 +1174,11 @@ fn main() {
                 ui.invoke_folders_save_root(path.into());
                 return;
             }
+            if target == pages::fs::ACCOUNT_ROOT_TARGET {
+                ui.set_account_root_edit(path.clone().into());
+                ui.invoke_account_save_root(path.into());
+                return;
+            }
             folders.borrow_mut().pending.set_local(&target, &path);
             refresh_folders(&ui, &folders.borrow(), &tree_model, &changes_model, &result.borrow());
         });
@@ -1156,6 +1230,7 @@ fn main() {
         let (changes_model, result) = (changes_model.clone(), result.clone());
         let (journal, journal_model, jtx) = (journal.clone(), journal_model.clone(), jtx.clone());
         let (conflicts_model, copies_model, ctx) = (conflicts_model.clone(), copies_model.clone(), ctx.clone());
+        let (shown_acc, acct_root_busy) = (shown_acc.clone(), acct_root_busy.clone());
         let action_ticks = action_ticks.clone();
         let mut ticks = 0u32;
         let mut poll_ticks = 0u32;
@@ -1188,7 +1263,7 @@ fn main() {
                 }
             }
             if let Some(s) = newest {
-                eff_sel.set(apply(&ui, &s, selected.get()));
+                eff_sel.set(apply(&ui, &s, selected.get(), &shown_acc));
                 *last.borrow_mut() = s;
             }
             // account changed (or first snapshot): restart the tree and load its root
@@ -1291,6 +1366,27 @@ fn main() {
                     refresh_folders(&ui, &folders.borrow(), &tree_model, &changes_model, &result.borrow());
                     // reload even on Err: the daemon may have done it after our timeout
                     spawn_load(&api, &ltx, acc, String::new());
+                }
+            }
+            // Account page folder: the busy flag is always cleared; the text is shown only if the same account is still selected
+            while let Ok((acc, requested, old_root, links, files_off, res)) = arrx.try_recv() {
+                ui.set_account_busy(false);
+                acct_root_busy.set(false);
+                if acc == folders.borrow().account && files_off && res.is_ok() {
+                    // the daemon switched "Файлы из корня" off: the Folders page must show that
+                    if let Some(r) = folders.borrow_mut().root_files.as_mut() { r.enabled = false; }
+                    refresh_folders(&ui, &folders.borrow(), &tree_model, &changes_model, &result.borrow());
+                }
+                // reload the root node (even on Err: the daemon may have finished after our timeout)
+                if acc == folders.borrow().account { spawn_load(&api, &ltx, acc, String::new()); }
+                if acc != eff_sel.get() { continue; } // another account is selected now: stale text
+                let text = pages::folders::root_result_text("root", links, &old_root, &requested, files_off, &res);
+                match res {
+                    Err(_) => ui.set_account_notice(text.into()),
+                    Ok(()) => {
+                        ui.set_account_notice("".into());
+                        ui.set_account_root_result(text.into());
+                    }
                 }
             }
             // journal: load on first open / account change, then reload the first page every 10 s while open
@@ -1488,7 +1584,7 @@ fn main() {
                     st.notice.clear();
                 }
                 selected.set(id);
-                eff_sel.set(apply(&ui, &last.borrow(), id));
+                eff_sel.set(apply(&ui, &last.borrow(), id, &shown_acc));
                 ui.set_page("folders".into());
                 refresh_login(&ui, &login.borrow());
             }
@@ -1548,7 +1644,10 @@ fn main() {
                         let target = dbg_picker.borrow().target.clone();
                         dbg_picker.borrow_mut().close();
                         refresh_picker(&ui, &dbg_picker.borrow(), &dbg_dirs);
-                        if target == pages::fs::ROOT_TARGET {
+                        if target == pages::fs::ACCOUNT_ROOT_TARGET {
+                            ui.set_account_root_edit(c.as_str().into());
+                            ui.invoke_account_save_root(c.as_str().into());
+                        } else if target == pages::fs::ROOT_TARGET {
                             ui.set_folders_root_edit(c.as_str().into());
                             ui.invoke_folders_save_root(c.as_str().into());
                         } else {
@@ -1608,6 +1707,28 @@ mod layout_tests {
             assert!(size.height > 40.0, "{id} has no height: {size:?}");
             assert!(pos.y + size.height <= 640.0, "{id} is pushed out of the window: {pos:?} {size:?}");
         }
+    }
+
+    #[test]
+    fn account_and_settings_pages_build() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = MainWindow::new().unwrap();
+        ui.window().set_size(slint::LogicalSize::new(1000.0, 640.0));
+        ui.set_page("settings".into());
+        ui.show().unwrap();
+        // the folder moved to the Account page: Settings has no such card any more
+        assert_eq!(ElementHandle::find_by_element_id(&ui, "AccountPage::root-card").count(), 0);
+        ui.set_page("account".into());
+        ui.set_account_mail("a@example.org".into());
+        ui.set_account_root("/home/u/Drive".into());
+        ui.set_account_root_edit("/home/u/Drive".into());
+        ui.set_account_root_result("Готово".into());
+        slint::platform::update_timers_and_animations();
+        let found: Vec<_> = ElementHandle::find_by_element_id(&ui, "AccountPage::root-card").collect();
+        assert_eq!(found.len(), 1, "folder card must exist on the Account page");
+        let (pos, size) = (found[0].absolute_position(), found[0].size());
+        assert!(size.height > 60.0, "folder card has no height: {size:?}");
+        assert!(pos.x + size.width <= 1000.0 && pos.y + size.height <= 640.0, "folder card is outside the window: {pos:?} {size:?}");
     }
 
     #[test]

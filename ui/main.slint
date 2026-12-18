@@ -69,7 +69,6 @@ export component MainWindow inherits Window {
     in property <bool> s-tray;
     in property <bool> s-autostart;
     in property <string> s-notice;
-    in property <string> s-root;
     callback settings-set-conflict(int);
     callback settings-set-poll(string);
     callback settings-set-lang(int);
@@ -95,6 +94,16 @@ export component MainWindow inherits Window {
     in property <bool> account-paused;
     in property <string> account-notice;
     in property <bool> account-busy;
+    in-out property <string> account-root-edit;
+    in property <string> account-root-result;
+    callback account-save-root(string);
+    callback account-pick-root();
+    // page to return to from the login page (never "login" itself)
+    property <string> lg-back: "folders";
+    function go-login() {
+        if (root.page != "login") { root.lg-back = root.page; }
+        root.page = "login";
+    }
     callback account-toggle-pause();
     callback account-logout();
     // Login page (Google sign-in)
@@ -174,7 +183,7 @@ export component MainWindow inherits Window {
 
     VerticalLayout {
         // account strip
-        AccountStrip { accounts: root.accounts; highlight-add: root.no-account && root.page != "login"; paused: root.paused; z: 10; select(i) => { root.select-account(i); } add() => { root.lg-relogin = false; root.page = "login"; } }
+        AccountStrip { accounts: root.accounts; highlight-add: root.no-account && root.page != "login"; paused: root.paused; z: 10; select(i) => { root.select-account(i); } add() => { root.lg-relogin = false; root.go-login(); } }
         Rectangle { height: 1px; background: T.line; }
         if root.conn-banner != "": Rectangle {
             height: 36px; background: T.warn.with-alpha(0.16);
@@ -214,7 +223,7 @@ export component MainWindow inherits Window {
                 links: root.links;
                 problem: root.account-problem;
                 sync-now() => { root.sync-now(); }
-                relogin() => { root.lg-relogin = true; root.page = "login"; }
+                relogin() => { root.lg-relogin = true; root.go-login(); }
             }
             if root.page == "journal" && !root.no-account: JournalPage {
                 win-h: root.height;
@@ -242,7 +251,6 @@ export component MainWindow inherits Window {
                 tray-on: root.s-tray;
                 autostart-on: root.s-autostart;
                 notice: root.s-notice;
-                root-text: root.s-root;
                 set-conflict(i) => { root.settings-set-conflict(i); }
                 set-poll(t) => { root.settings-set-poll(t); }
                 set-lang(i) => { root.settings-set-lang(i); }
@@ -261,7 +269,6 @@ export component MainWindow inherits Window {
                 ign-defaults(b) => { root.ignore-defaults(b); }
                 ign-check-path(t) => { root.ignore-check(t); }
                 open-help() => { root.page = "help"; }
-                open-login() => { root.lg-relogin = false; root.page = "login"; }
                 open-report() => { root.page = "report"; }
             }
             if root.page == "report": ReportPage {
@@ -284,7 +291,6 @@ export component MainWindow inherits Window {
             }
             if root.page == "account" && !root.no-account: AccountPage {
                 mail: root.account-mail;
-                root-text: root.account-root;
                 links-count: root.account-links;
                 signed-in: root.account-signed-in;
                 paused: root.account-paused;
@@ -292,7 +298,11 @@ export component MainWindow inherits Window {
                 busy: root.account-busy;
                 toggle-pause() => { root.account-toggle-pause(); }
                 logout() => { root.account-logout(); }
-                relogin() => { root.lg-relogin = true; root.page = "login"; }
+                save-root(v) => { root.account-save-root(v); }
+                pick-root() => { root.account-pick-root(); }
+                root-edit <=> root.account-root-edit;
+                root-result: root.account-root-result;
+                relogin() => { root.lg-relogin = true; root.go-login(); }
             }
             if root.page == "login": LoginPage {
                 mode: root.no-account ? 0 : (root.lg-relogin ? 2 : 1);
@@ -311,7 +321,7 @@ export component MainWindow inherits Window {
                 save-client(i, s) => { root.login-save-client(i, s); }
                 start-login() => { root.login-start(); }
                 finish-login(a) => { root.login-finish(a); }
-                back() => { root.page = "settings"; }
+                back() => { root.page = root.lg-back; }
             }
             // reached only from the Settings page button (no rail item)
             if root.page == "help": HelpPage { }
