@@ -2,17 +2,15 @@
 //! Env: CULUMBUS_UI_SOCK (socket path; default $XDG_RUNTIME_DIR/culumbus-ui.sock, else the config dir), CULUMBUS_DIR (config dir).
 use api::Api;
 use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
-use model::apply::{download_bytes, plan_requests, space_warning, summary, SpaceWarning};
-use pages::folders::{result_text, run_requests, FoldersState};
-use pages::fs::{can_up, dir_rows, PickerState};
+use pages::folders::{result_text, FoldersState};
+use pages::fs::PickerState;
 use pages::journal::{JournalState, LogMode};
 use pages::settings::{ignore_error_text, SettingsState};
-use model::apply::Request;
-use model::google::{already_added_message, failure_notice, is_success, logout_request, new_account, pause_request, is_current, parse_attempt, parse_google};
+use model::google::{already_added_message, failure_notice, is_success, new_account, is_current, parse_attempt, parse_google};
 use model::conflicts::parse_conflicts;
 use model::report::ReportState;
 use serde_json::Value;
-use std::{cell::{Cell, RefCell}, rc::Rc, sync::{mpsc::{channel, Sender}, Arc}, time::Duration};
+use std::{cell::{Cell, RefCell}, rc::Rc, sync::{mpsc::channel, Arc}, time::Duration};
 
 mod api;
 mod model;
@@ -26,6 +24,8 @@ use wiring::journal::{refresh_journal, spawn_conflicts, spawn_log, ConfMsg, LogL
 use wiring::settings::{refresh_settings, spawn_settings_load, SettingsMsg};
 
 use wiring::login::{refresh_login, LoginMsg, LoginUi};
+use wiring::folders::{refresh_folders, spawn_files, spawn_load};
+use wiring::picker::refresh_picker;
 use model::status::{fmt_size, snapshot, Snap};
 use std::sync::atomic::{AtomicU32, Ordering};
 use model::tree::Children;
@@ -53,23 +53,6 @@ fn mail_of(s: &Snap, id: i64) -> String {
     s.accounts.iter().find(|a| a.0 == id).map(|a| a.2.clone()).unwrap_or_default()
 }
 
-/// Runs an account request in a worker thread; busy flag on while it runs, error text into the notice.
-fn account_action(ui: &MainWindow, api: &Arc<Api>, req: Request, clear_notice: bool) {
-    ui.set_account_busy(true);
-    let (api, ui_w) = (api.clone(), ui.as_weak());
-    std::thread::spawn(move || {
-        let result = api.post_json(&req.path, &req.body);
-        let _ = slint::invoke_from_event_loop(move || {
-            let Some(ui) = ui_w.upgrade() else { return };
-            ui.set_account_busy(false);
-            match result {
-                Err(e) => ui.set_account_notice(e.into()),
-                Ok(_) if clear_notice => ui.set_account_notice("".into()),
-                Ok(_) => {}
-            }
-        });
-    });
-}
 
 /// Shows the snapshot and returns the account that is really selected.
 fn apply(ui: &MainWindow, s: &Snap, selected: i64, shown_acc: &Cell<i64>) -> i64 {
@@ -130,95 +113,6 @@ fn apply(ui: &MainWindow, s: &Snap, selected: i64, shown_acc: &Cell<i64>) -> i64
     sel
 }
 
-fn refresh_folders(ui: &MainWindow, st: &FoldersState, model: &VecModel<TreeRow>, changes: &VecModel<ChangeRow>, result: &str) {
-    let rows: Vec<TreeRow> = st
-        .rows()
-        .into_iter()
-        .map(|r| TreeRow { path: r.path.into(), name: r.name.into(), depth: r.depth, has_children: r.has_children, open: r.open, checked: r.checked, disabled: r.disabled, chip: r.chip.into(), chip_kind: r.chip_kind,
-            kind: r.kind, size: if r.kind == 1 { fmt_size(r.size) } else { String::new() }.into(), files_total: r.files_total as i32, files_picked: r.files_picked as i32, show_actions: r.show_actions, more: r.more as i32 })
-        .collect();
-    model.set_vec(rows);
-    let ops = st.ops();
-    changes.set_vec(summary(&ops, &st.tree, &st.pending).into_iter().map(|l| ChangeRow { kind: l.kind, text: l.text.into(), path: l.path.into(), local: l.local.into(), local_short: l.local_short.into(), can_pick: l.can_pick }).collect::<Vec<_>>());
-    let bytes = download_bytes(&ops, &st.tree);
-    ui.set_folders_download(if bytes > 0 { fmt_size(bytes) } else { String::new() }.into());
-    let (note, kind) = match space_warning(bytes, st.disk_free) {
-        SpaceWarning::NotEnough => ("Не хватит места: свободного места меньше, чем нужно для загрузки.", 2),
-        SpaceWarning::Big => ("Большая загрузка: первая загрузка займёт заметное время.", 1),
-        SpaceWarning::None => ("", 0),
-    };
-    ui.set_folders_space_note(note.into());
-    ui.set_folders_space_kind(kind);
-    ui.set_folders_can_apply(st.can_apply());
-    ui.set_folders_needs_root(st.needs_root());
-    ui.set_folders_busy(st.busy);
-    ui.set_folders_rbusy(st.root_busy);
-    ui.set_folders_result(result.into());
-    ui.set_folders_notice(st.notice.clone().into());
-    ui.set_folders_notice_retry(st.notice_err);
-    if ui.get_folders_root().as_str() != st.root {
-        ui.set_folders_root_edit(st.root.clone().into());
-    }
-    ui.set_folders_root(st.root.clone().into());
-    ui.set_folders_rf_visible(st.root_files_visible());
-    if let Some(r) = &st.root_files {
-        ui.set_folders_rf_text(pages::folders::root_files_label(r).into());
-        ui.set_folders_rf_enabled(r.enabled);
-    }
-}
-
-/// Loads the files of one folder in a worker thread.
-fn spawn_files(api: &Arc<Api>, tx: &Sender<FilesLoaded>, account: i64, gen: u64, path: String) {
-    let (api, tx) = (api.clone(), tx.clone());
-    std::thread::spawn(move || {
-        let res = pages::folders::load_files(&api, account, &path);
-        let _ = tx.send((account, gen, path, res));
-    });
-}
-
-/// Posts a file pick request (one file or select-all of `folder`) in a worker thread.
-fn spawn_file_post(api: &Arc<Api>, tx: &Sender<FileDone>, account: i64, gen: u64, folder: String, all: bool, on: bool, req: Request) {
-    let (api, tx) = (api.clone(), tx.clone());
-    std::thread::spawn(move || {
-        let res = api.post_json(&req.path, &req.body);
-        let _ = tx.send((account, gen, folder, all, on, res));
-    });
-}
-
-/// Loads one level of the drive tree in a worker thread; the result comes back through `tx`.
-fn spawn_load(api: &Arc<Api>, tx: &Sender<Loaded>, account: i64, path: String) {
-    let (api, tx) = (api.clone(), tx.clone());
-    std::thread::spawn(move || {
-        let res = pages::folders::load_kids(&api, account, &path);
-        let _ = tx.send((account, path, res));
-    });
-}
-
-/// Shows the picker state in the dialog.
-fn refresh_picker(ui: &MainWindow, st: &PickerState, dirs: &VecModel<DirRow>) {
-    ui.set_picker_open(st.open);
-    ui.set_picker_path(st.listing.path.clone().into());
-    ui.set_picker_can_up(can_up(&st.listing));
-    ui.set_picker_writable(st.can_write);
-    ui.set_picker_busy(st.busy);
-    ui.set_picker_error(st.message().into());
-    dirs.set_vec(dir_rows(&st.listing).into_iter().map(|(name, path)| DirRow { name: name.into(), path: path.into() }).collect::<Vec<_>>());
-}
-
-/// Lists `path` (after creating `mkdir` = (parent, name) first, then listing the new folder) in a worker thread.
-fn spawn_pick(api: &Arc<Api>, tx: &Sender<(u64, Result<Value, String>)>, seq: u64, path: String, mkdir: Option<(String, String)>) {
-    let (api, tx) = (api.clone(), tx.clone());
-    std::thread::spawn(move || {
-        let path = match mkdir {
-            None => path,
-            Some((parent, name)) => match api.post_json("/api/fs/mkdir", &model::fs::mkdir_body(&parent, &name)) {
-                Ok(v) => v["path"].as_str().unwrap_or(&parent).to_string(),
-                Err(e) => { let _ = tx.send((seq, Err(e))); return; }
-            },
-        };
-        let _ = tx.send((seq, api.get(&model::fs::fs_query(&path, false))));
-    });
-}
 
 /// Debug-only environment variable: the value is returned only when `CULUMBUS_DEBUG` is exactly "1".
 /// `get` reads the environment (injected so tests do not touch the process environment).
@@ -329,252 +223,14 @@ fn main() {
     let (rtx, rrx) = channel::<RootDone>();
     // Account page: save the account's folder on this computer (same validation and request as the Folders page).
     let (artx, arrx) = channel::<AccountRootDone>();
-    {
-        let (api, ui_w, eff_sel, artx, folders, acct_root_busy) = (api.clone(), ui.as_weak(), eff_sel.clone(), artx.clone(), folders.clone(), acct_root_busy.clone());
-        ui.on_account_save_root(move |v| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            let acc = eff_sel.get();
-            if ui.get_account_busy() || acc == 0 { return; }
-            let folders_busy = { let st = folders.borrow(); st.busy || st.root_busy };
-            if pages::fs::root_ops_blocked(acct_root_busy.get(), folders_busy) {
-                ui.set_account_notice("Подождите: на странице «Папки» идёт операция.".into());
-                return;
-            }
-            let p = match pages::folders::valid_root(v.as_str()) {
-                Ok(p) => p,
-                Err(e) => {
-                    ui.set_account_notice(e.into());
-                    ui.set_account_root_result("".into());
-                    return;
-                }
-            };
-            let req = pages::folders::root_request(acc, &p);
-            let (old_root, links) = (ui.get_account_root().to_string(), ui.get_account_links() as i64);
-            ui.set_account_busy(true);
-            acct_root_busy.set(true);
-            ui.set_account_notice("".into());
-            ui.set_account_root_result("".into());
-            let (api, artx) = (api.clone(), artx.clone());
-            std::thread::spawn(move || {
-                let res = api.post_json(&req.path, &req.body);
-                let files_off = res.as_ref().map_or(false, model::tree::parse_root_files_off);
-                let _ = artx.send((acc, p, old_root, links, files_off, res.map(|_| ())));
-            });
-        });
-    }
-    {
-        let ui_w = ui.as_weak();
-        ui.on_account_pick_root(move || {
-            if let Some(ui) = ui_w.upgrade() {
-                if !ui.get_account_busy() { ui.invoke_folders_pick_local(pages::fs::ACCOUNT_ROOT_TARGET.into()); }
-            }
-        });
-    }
+    wiring::account::connect(&ui, &api, &eff_sel, &artx, &folders, &acct_root_busy, &selected, &last, &shown_acc);
     let (ltx, lrx) = std::sync::mpsc::channel::<Loaded>();
     let (ftx, frx) = channel::<FilesLoaded>();
     let (dtx, drx) = channel::<FileDone>();
 
-    {
-        let (api, ui_w, folders, tree_model, ltx, eff_sel, ftx) = (api.clone(), ui.as_weak(), folders.clone(), tree_model.clone(), ltx.clone(), eff_sel.clone(), ftx.clone());
-        let (changes_model, result) = (changes_model.clone(), result.clone());
-        ui.on_folders_toggle_open(move |path| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            let load = folders.borrow_mut().on_toggle_open(path.as_str());
-            refresh_folders(&ui, &folders.borrow(), &tree_model, &changes_model, &result.borrow());
-            if let Some(p) = load {
-                if eff_sel.get() != 0 { spawn_load(&api, &ltx, eff_sel.get(), p); }
-            } else if folders.borrow_mut().want_files(path.as_str()) {
-                spawn_files(&api, &ftx, eff_sel.get(), folders.borrow().gen, path.to_string());
-            }
-        });
-    }
-    {
-        let (api, ui_w, folders, tree_model, dtx) = (api.clone(), ui.as_weak(), folders.clone(), tree_model.clone(), dtx.clone());
-        let acct_root_busy = acct_root_busy.clone();
-        let (changes_model, result) = (changes_model.clone(), result.clone());
-        ui.on_folders_toggle_file(move |path, on| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            let (account, gen, req) = {
-                let mut st = folders.borrow_mut();
-                if pages::fs::root_ops_blocked(acct_root_busy.get(), st.busy || st.root_busy) { return; }
-                st.busy = true;
-                (st.account, st.gen, model::files::select_request(st.account, path.as_str(), on))
-            };
-            result.replace(String::new());
-            spawn_file_post(&api, &dtx, account, gen, model::pending::parent_of(path.as_str()).to_string(), false, on, req);
-            refresh_folders(&ui, &folders.borrow(), &tree_model, &changes_model, &result.borrow());
-        });
-    }
-    {
-        let (api, ui_w, folders, tree_model, dtx) = (api.clone(), ui.as_weak(), folders.clone(), tree_model.clone(), dtx.clone());
-        let acct_root_busy = acct_root_busy.clone();
-        let (changes_model, result) = (changes_model.clone(), result.clone());
-        ui.on_folders_select_all(move |folder, on| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            let (account, gen, req) = {
-                let mut st = folders.borrow_mut();
-                if pages::fs::root_ops_blocked(acct_root_busy.get(), st.busy || st.root_busy) { return; }
-                st.busy = true;
-                (st.account, st.gen, model::files::select_all_request(st.account, folder.as_str(), on))
-            };
-            result.replace(String::new());
-            spawn_file_post(&api, &dtx, account, gen, folder.to_string(), true, on, req);
-            refresh_folders(&ui, &folders.borrow(), &tree_model, &changes_model, &result.borrow());
-        });
-    }
-    {
-        let (api, ui_w, folders, tree_model, ltx, ftx) = (api.clone(), ui.as_weak(), folders.clone(), tree_model.clone(), ltx.clone(), ftx.clone());
-        let (changes_model, result) = (changes_model.clone(), result.clone());
-        ui.on_folders_retry(move |path, files| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            let (acc, gen) = (folders.borrow().account, folders.borrow().gen);
-            if acc == 0 { return; }
-            if files {
-                if folders.borrow_mut().retry_files(path.as_str()) { spawn_files(&api, &ftx, acc, gen, path.to_string()); }
-            } else if folders.borrow_mut().retry_kids(path.as_str()) {
-                spawn_load(&api, &ltx, acc, path.to_string());
-            }
-            refresh_folders(&ui, &folders.borrow(), &tree_model, &changes_model, &result.borrow());
-        });
-    }
-    {
-        let (ui_w, folders, tree_model) = (ui.as_weak(), folders.clone(), tree_model.clone());
-        let (changes_model, result) = (changes_model.clone(), result.clone());
-        ui.on_folders_more_files(move |folder| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            folders.borrow_mut().tree.show_more_files(folder.as_str());
-            refresh_folders(&ui, &folders.borrow(), &tree_model, &changes_model, &result.borrow());
-        });
-    }
-    {
-        let (ui_w, folders, tree_model) = (ui.as_weak(), folders.clone(), tree_model.clone());
-        let (changes_model, result) = (changes_model.clone(), result.clone());
-        ui.on_folders_toggle_check(move |path| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            folders.borrow_mut().on_toggle_check(path.as_str());
-            refresh_folders(&ui, &folders.borrow(), &tree_model, &changes_model, &result.borrow());
-        });
-    }
-    {
-        let (api, ui_w, folders, tree_model, atx) = (api.clone(), ui.as_weak(), folders.clone(), tree_model.clone(), atx.clone());
-        let acct_root_busy = acct_root_busy.clone();
-        let (changes_model, result) = (changes_model.clone(), result.clone());
-        ui.on_folders_apply(move || {
-            let Some(ui) = ui_w.upgrade() else { return };
-            {
-                let st = folders.borrow();
-                if pages::fs::root_ops_blocked(acct_root_busy.get(), st.busy || st.root_busy) || st.pending_count() == 0 { return; }
-            }
-            let planned = {
-                let st = folders.borrow();
-                plan_requests(&st.ops(), &st.pending, st.account).map(|r| (r, st.account))
-            };
-            match planned {
-                Err(e) => result.replace(e),
-                Ok((reqs, account)) => {
-                    folders.borrow_mut().busy = true;
-                    result.replace(String::new());
-                    let (api, atx) = (api.clone(), atx.clone());
-                    std::thread::spawn(move || {
-                        let (done, bad) = run_requests(&reqs, |p, b| api.post_json(p, b));
-                        let _ = atx.send((account, done, bad));
-                    });
-                    String::new()
-                }
-            };
-            refresh_folders(&ui, &folders.borrow(), &tree_model, &changes_model, &result.borrow());
-        });
-    }
-    {
-        // Root-files switch and account folder: independent requests; they reload only the root node and keep pending changes.
-        let (api, ui_w, folders, tree_model, rtx) = (api.clone(), ui.as_weak(), folders.clone(), tree_model.clone(), rtx.clone());
-        let (changes_model, result) = (changes_model.clone(), result.clone());
-        let send: Rc<dyn Fn(Request)> = {
-            let (api, ui_w, folders, tree_model, rtx) = (api.clone(), ui_w.clone(), folders.clone(), tree_model.clone(), rtx.clone());
-            let acct_root_busy = acct_root_busy.clone();
-            let (changes_model, result) = (changes_model.clone(), result.clone());
-            Rc::new(move |req: Request| {
-                let Some(ui) = ui_w.upgrade() else { return };
-                if pages::fs::root_ops_blocked(acct_root_busy.get(), folders.borrow().busy || folders.borrow().root_busy) { return; }
-                let token = folders.borrow_mut().begin_root();
-                result.replace(String::new());
-                let (api, rtx, account) = (api.clone(), rtx.clone(), folders.borrow().account);
-                std::thread::spawn(move || {
-                    let res = api.post_json(&req.path, &req.body);
-                    let files_off = res.as_ref().map_or(false, model::tree::parse_root_files_off);
-                    let value = req.body["value"].as_str().unwrap_or("").to_string();
-                    let _ = rtx.send((account, token, req.label, value, files_off, res.map(|_| ())));
-                });
-                refresh_folders(&ui, &folders.borrow(), &tree_model, &changes_model, &result.borrow());
-            })
-        };
-        let s1 = send.clone();
-        let f1 = folders.clone();
-        ui.on_folders_toggle_root_files(move |on| {
-            // end the shared borrow before `send` takes borrow_mut (a temporary in the argument would live through the call)
-            let account = f1.borrow().account;
-            s1(model::tree::root_files_request(account, on))
-        });
-        ui.on_folders_save_root(move |v| match pages::folders::valid_root(v.as_str()) {
-            Ok(p) => {
-                // the borrow must end before `send`, which takes borrow_mut
-                let account = folders.borrow().account;
-                send(pages::folders::root_request(account, &p))
-            }
-            Err(e) => {
-                let Some(ui) = ui_w.upgrade() else { return };
-                result.replace(e.to_string());
-                refresh_folders(&ui, &folders.borrow(), &tree_model, &changes_model, &result.borrow());
-            }
-        });
-        let _ = api;
-    }
-    {
-        let (ui_w, folders, tree_model) = (ui.as_weak(), folders.clone(), tree_model.clone());
-        let (changes_model, result) = (changes_model.clone(), result.clone());
-        ui.on_folders_reset_local(move |path| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            folders.borrow_mut().pending.clear_local(path.as_str());
-            refresh_folders(&ui, &folders.borrow(), &tree_model, &changes_model, &result.borrow());
-        });
-    }
-    {
-        let (ui_w, folders, tree_model) = (ui.as_weak(), folders.clone(), tree_model.clone());
-        let (changes_model, result) = (changes_model.clone(), result.clone());
-        ui.on_folders_cancel(move || {
-            let Some(ui) = ui_w.upgrade() else { return };
-            folders.borrow_mut().cancel();
-            refresh_folders(&ui, &folders.borrow(), &tree_model, &changes_model, &result.borrow());
-        });
-    }
+    wiring::folders::connect(&ui, &api, &folders, &tree_model, &changes_model, &result, &acct_root_busy, &eff_sel, &ltx, &ftx, &dtx, &atx, &rtx);
 
-    {
-        let shown_acc = shown_acc.clone();
-        let (ui_w, selected, last, eff_sel) = (ui.as_weak(), selected.clone(), last.clone(), eff_sel.clone());
-        ui.on_select_account(move |i| {
-            let ui = ui_w.unwrap();
-            if let Some(a) = last.borrow().accounts.get(i as usize) {
-                selected.set(a.0);
-            }
-            eff_sel.set(apply(&ui, &last.borrow(), selected.get(), &shown_acc));
-        });
-    }
     pages::actions::connect(&ui, &api, &action_ticks);
-    {
-        let (api, ui_w, eff_sel) = (api.clone(), ui.as_weak(), eff_sel.clone());
-        ui.on_account_toggle_pause(move || {
-            let Some(ui) = ui_w.upgrade() else { return };
-            let req = pause_request(eff_sel.get(), !ui.get_account_paused());
-            account_action(&ui, &api, req, false);
-        });
-    }
-    {
-        let (api, ui_w, eff_sel) = (api.clone(), ui.as_weak(), eff_sel.clone());
-        ui.on_account_logout(move || {
-            let Some(ui) = ui_w.upgrade() else { return };
-            account_action(&ui, &api, logout_request(eff_sel.get()), true);
-        });
-    }
 
     // poll the daemon once a second in a worker thread, hand snapshots to the UI thread
     let (tx, rx) = std::sync::mpsc::channel::<Snap>();
@@ -613,122 +269,7 @@ fn main() {
     let dirs_model = Rc::new(VecModel::<DirRow>::default());
     ui.set_picker_dirs(ModelRc::from(dirs_model.clone()));
     let (ptx, prx) = channel::<(u64, Result<Value, String>)>();
-    {
-        let (api, ui_w, picker, dm, ptx, folders) = (api.clone(), ui.as_weak(), picker.clone(), dirs_model.clone(), ptx.clone(), folders.clone());
-        ui.on_folders_pick_local(move |target| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            let cur = if target.as_str() == pages::fs::ROOT_TARGET {
-                pages::fs::root_pick_start(ui.get_folders_root_edit().as_str(), |p| std::path::Path::new(p).is_dir())
-            } else if target.as_str() == pages::fs::ACCOUNT_ROOT_TARGET {
-                pages::fs::root_pick_start(ui.get_account_root_edit().as_str(), |p| std::path::Path::new(p).is_dir())
-            } else {
-                folders.borrow().pending.changes.get(target.as_str()).filter(|c| c.mode == model::pending::Mode::Custom).map(|c| c.local.clone()).unwrap_or_default()
-            };
-            let seq = {
-                let mut st = picker.borrow_mut();
-                st.target = target.to_string();
-                st.open = true;
-                st.error.clear();
-                st.listing = Default::default();
-                st.begin()
-            };
-            refresh_picker(&ui, &picker.borrow(), &dm);
-            spawn_pick(&api, &ptx, seq, cur, None);
-        });
-    }
-    {
-        let ui_w = ui.as_weak();
-        ui.on_folders_pick_root(move || {
-            if let Some(ui) = ui_w.upgrade() { ui.invoke_folders_pick_local(pages::fs::ROOT_TARGET.into()); }
-        });
-    }
-    // open a folder / go up / go home: all are "list this path"
-    let pick_list = {
-        let (api, ui_w, picker, dm, ptx) = (api.clone(), ui.as_weak(), picker.clone(), dirs_model.clone(), ptx.clone());
-        Rc::new(move |path: Option<String>| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            let Some(path) = path else { return };
-            let seq = picker.borrow_mut().begin();
-            refresh_picker(&ui, &picker.borrow(), &dm);
-            spawn_pick(&api, &ptx, seq, path, None);
-        })
-    };
-    {
-        let (f, picker) = (pick_list.clone(), picker.clone());
-        ui.on_picker_open_dir(move |p| if picker.borrow().open { f(Some(p.to_string())) });
-    }
-    {
-        let (f, picker) = (pick_list.clone(), picker.clone());
-        ui.on_picker_up(move || { let up = picker.borrow().listing.parent.clone(); if picker.borrow().open { f(up) } });
-    }
-    {
-        let (f, picker) = (pick_list.clone(), picker.clone());
-        ui.on_picker_home(move || { let h = picker.borrow().home_target(); if picker.borrow().open { f(Some(h)) } });
-    }
-    {
-        let (api, ui_w, picker, dm, ptx) = (api.clone(), ui.as_weak(), picker.clone(), dirs_model.clone(), ptx.clone());
-        ui.on_picker_make_dir(move |name| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            if !picker.borrow().open { return; }
-            if !model::fs::valid_folder_name(name.as_str()) {
-                picker.borrow_mut().error = "Имя папки: не пустое, без «/»".into();
-                refresh_picker(&ui, &picker.borrow(), &dm);
-                return;
-            }
-            let (seq, parent) = { let mut st = picker.borrow_mut(); st.error.clear(); let p = st.listing.path.clone(); (st.begin(), p) };
-            refresh_picker(&ui, &picker.borrow(), &dm);
-            spawn_pick(&api, &ptx, seq, String::new(), Some((parent, name.to_string())));
-        });
-    }
-    {
-        let (ui_w, picker, dm, folders, tree_model, changes_model, result) = (ui.as_weak(), picker.clone(), dirs_model.clone(), folders.clone(), tree_model.clone(), changes_model.clone(), result.clone());
-        ui.on_picker_choose(move || {
-            let Some(ui) = ui_w.upgrade() else { return };
-            let (open, busy, writable, path, target) = { let st = picker.borrow(); (st.open, st.busy, st.can_write, st.listing.path.clone(), st.target.clone()) };
-            if !open || busy || !writable || path.is_empty() { return; }
-            picker.borrow_mut().close();
-            refresh_picker(&ui, &picker.borrow(), &dm);
-            if target == pages::fs::ROOT_TARGET {
-                // same path as typing the folder and pressing "Сохранить": all validation is reused
-                ui.set_folders_root_edit(path.clone().into());
-                ui.invoke_folders_save_root(path.into());
-                return;
-            }
-            if target == pages::fs::ACCOUNT_ROOT_TARGET {
-                ui.set_account_root_edit(path.clone().into());
-                ui.invoke_account_save_root(path.into());
-                return;
-            }
-            folders.borrow_mut().pending.set_local(&target, &path);
-            refresh_folders(&ui, &folders.borrow(), &tree_model, &changes_model, &result.borrow());
-        });
-    }
-    {
-        let (ui_w, picker, dm) = (ui.as_weak(), picker.clone(), dirs_model.clone());
-        ui.on_picker_cancel(move || {
-            let Some(ui) = ui_w.upgrade() else { return };
-            picker.borrow_mut().close();
-            refresh_picker(&ui, &picker.borrow(), &dm);
-        });
-    }
-    let pick_timer = slint::Timer::default();
-    {
-        let (ui_w, picker, dm) = (ui.as_weak(), picker.clone(), dirs_model.clone());
-        pick_timer.start(slint::TimerMode::Repeated, Duration::from_millis(100), move || {
-            let Some(ui) = ui_w.upgrade() else { return };
-            while let Ok((seq, res)) = prx.try_recv() {
-                let mut st = picker.borrow_mut();
-                if !st.open || seq != st.seq { continue; }
-                st.busy = false;
-                match res {
-                    Ok(v) => st.set_listing(model::fs::parse_listing(&v), pages::fs::real_writable),
-                    Err(e) => st.error = e,
-                }
-                drop(st);
-                refresh_picker(&ui, &picker.borrow(), &dm);
-            }
-        });
-    }
+    let _pick_timer = wiring::picker::connect(&ui, &api, &picker, &dirs_model, &ptx, prx, &folders, &tree_model, &changes_model, &result);
     // CULUMBUS_CHECK=path1,path2: tick these tree paths once the root is loaded; CULUMBUS_APPLY=1: then press Apply
     // These hooks press buttons and change ticks by themselves, so they work only with CULUMBUS_DEBUG=1.
     let debug_checks: Vec<String> = debug_env("CULUMBUS_CHECK").map(|v| v.split(',').filter(|p| !p.is_empty()).map(String::from).collect()).unwrap_or_default();
