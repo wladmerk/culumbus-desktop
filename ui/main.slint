@@ -42,6 +42,7 @@ export component MainWindow inherits Window {
     in property <string> st-items;
     in property <string> st-size;
     in property <string> st-free;
+    in property <string> st-symlinks;
     in property <[TreeRow]> tree-rows;
     in property <string> folders-root;
     in property <string> folders-notice;
@@ -225,6 +226,7 @@ export component MainWindow inherits Window {
                 items-text: root.st-items;
                 size-text: root.st-size;
                 free-text: root.st-free;
+                symlinks-text: root.st-symlinks;
                 paused: root.paused;
                 links: root.links;
                 problem: root.account-problem;

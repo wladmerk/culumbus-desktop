@@ -31,6 +31,8 @@ pub struct Snap {
     pub totals: Totals,
     /// Links (all accounts) the mass-deletion guard stopped in the last pass.
     pub guards: Vec<crate::model::allow::GuardLink>,
+    /// Paths replaced by symlinks and left alone, summed over the reports of the last pass.
+    pub symlinks: i64,
 }
 
 /// Formats a byte count with binary units (B, KB, MB, GB, TB); negative counts count as zero.
@@ -69,6 +71,7 @@ pub fn parse_status(st: &Value) -> Snap {
         s.guards.push(crate::model::allow::GuardLink { account, link: link.to_string(), mail, count: g["dels"].as_i64(), paused, signed_in });
     }
     let reports = st["last_pass"]["result"]["reports"].as_array().cloned().unwrap_or_default();
+    s.symlinks = reports.iter().map(|r| r["symlinks"].as_i64().unwrap_or(0).max(0)).sum();
     for a in st["accounts"].as_array().cloned().unwrap_or_default() {
         let mail = a["email"].as_str().unwrap_or("?").to_string();
         let ini = mail.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "?".into());
@@ -97,6 +100,15 @@ pub fn parse_status(st: &Value) -> Snap {
         s.links.push((acc, path.clone(), l["local_dir"].as_str().unwrap_or("").to_string(), status, kind));
     }
     s
+}
+
+/// Quiet note about paths replaced by symlinks; empty when there are none.
+pub fn symlinks_note(n: i64) -> String {
+    if n <= 0 {
+        return String::new();
+    }
+    let w = crate::model::plural::plural_ru(n, "симлинк", "симлинка", "симлинков");
+    format!("Пропущено: {n} {w} (не трогаем)")
 }
 
 /// Banner text for the connection state; empty when everything is fine.
@@ -296,5 +308,23 @@ mod tests {
             "last_pass": {"result": {"reports": [{"link": "/Docs", "error": "old"}]}}
         });
         assert_eq!(parse_status(&st).links[0].3, "Ошибка: old");
+    }
+
+    #[test]
+    fn parses_symlinks_sum_and_missing_field() {
+        assert_eq!(parse_status(&json!({"last_pass": {"result": {"reports": [{"link": "/a"}]}}})).symlinks, 0);
+        assert_eq!(parse_status(&json!({})).symlinks, 0);
+        let st = json!({"last_pass": {"result": {"reports": [{"symlinks": 2}, {"link": "/b"}, {"symlinks": 1}]}}});
+        assert_eq!(parse_status(&st).symlinks, 3);
+    }
+
+    #[test]
+    fn symlinks_note_declension() {
+        assert_eq!(symlinks_note(0), "");
+        assert!(symlinks_note(1).starts_with("Пропущено: 1 симлинк "));
+        assert!(symlinks_note(2).starts_with("Пропущено: 2 симлинка "));
+        assert!(symlinks_note(5).starts_with("Пропущено: 5 симлинков "));
+        assert!(symlinks_note(11).starts_with("Пропущено: 11 симлинков "));
+        assert!(symlinks_note(21).starts_with("Пропущено: 21 симлинк "));
     }
 }

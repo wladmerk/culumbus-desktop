@@ -126,6 +126,7 @@ fn apply(ui: &MainWindow, s: &Snap, selected: i64, shown_acc: &Cell<i64>) -> i64
     ui.set_st_items(SharedString::from(s.totals.items.to_string()));
     ui.set_st_size(SharedString::from(fmt_size(s.totals.size)));
     ui.set_st_free(SharedString::from(s.totals.disk_free.map(fmt_size).unwrap_or_else(|| "—".to_string())));
+    ui.set_st_symlinks(SharedString::from(model::status::symlinks_note(s.symlinks)));
     sel
 }
 

@@ -34,6 +34,7 @@ export component StatusPage inherits Rectangle {
     in property <string> problem;    // non-empty: account needs attention
     in property <string> chip;       // non-empty: short green result chip next to the title
     in property <string> guard-text: "";   // "Защита: N" when the guard stopped links, else empty
+    in property <string> symlinks-text: "";   // quiet note about skipped symlinks, empty when none
     in property <bool> narrow: false;  // narrow window: smaller header buttons so the guard marker fits in the same row
     callback sync-now();
     callback relogin();
@@ -52,7 +53,12 @@ export component StatusPage inherits Rectangle {
                     if root.paused: Pill { text: "Пауза"; kind: 3; }
                     if root.chip != "": VerticalLayout { alignment: center; Pill { text: root.chip; kind: 0; } }
                 }
-                Text { text: root.subtitle; color: T.muted; font-size: 13px; }
+                HorizontalLayout {
+                    spacing: 14px;
+                    // the note shares the subtitle row, so it never changes the layout height
+                    Text { text: root.subtitle; color: T.muted; font-size: 13px; overflow: elide; horizontal-stretch: 0; }
+                    Text { text: root.symlinks-text; color: T.muted; font-size: 13px; overflow: elide; horizontal-stretch: 1; }
+                }
             }
             VerticalLayout { alignment: center; GuardChip { text: root.guard-text; compact: root.narrow; allow() => { root.allow-deletes(); } } }
             VerticalLayout {
