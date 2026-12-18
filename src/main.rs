@@ -1,14 +1,12 @@
 //! Slint window for Culumbus: a thin client of the daemon's JSON API over its local unix socket.
 //! Env: CULUMBUS_UI_SOCK (socket path; default $XDG_RUNTIME_DIR/culumbus-ui.sock, else the config dir), CULUMBUS_DIR (config dir).
 use api::Api;
-use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use model::ignore;
+use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 use model::apply::{download_bytes, plan_requests, space_warning, summary, SpaceWarning};
 use pages::folders::{result_text, run_requests, FoldersState};
 use pages::fs::{can_up, dir_rows, PickerState};
 use pages::journal::{JournalState, LogMode};
-use pages::settings::{ignore_error_text, lang_code, SettingsState};
-use model::settings::conflict_value;
+use pages::settings::{ignore_error_text, SettingsState};
 use model::apply::Request;
 use model::google::{already_added_message, failure_notice, is_success, logout_request, new_account, page_mode, pause_request, client_request, finish_request, is_current, open_url_request, parse_attempt, parse_google, parse_start, start_request, GoogleInfo, PageMode};
 use model::conflicts::parse_conflicts;
@@ -23,6 +21,7 @@ mod single;
 mod wiring;
 
 use wiring::journal::{refresh_journal, spawn_conflicts, spawn_log, ConfMsg, LogLoaded};
+use wiring::settings::{refresh_settings, spawn_settings_load, SettingsMsg};
 
 use model::status::{fmt_size, snapshot, Snap};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -40,15 +39,6 @@ type RootDone = (i64, u64, String, String, bool, Result<(), String>);
 /// Answer of a folder save from the Account page: (account, requested folder, folder before, links of the account, files_off flag, result).
 type AccountRootDone = (i64, String, String, i64, bool, Result<(), String>);
 type Applied = (i64, Vec<String>, Vec<String>);
-
-/// Messages from settings worker threads to the UI thread.
-enum SettingsMsg {
-    Loaded { settings: Result<Value, String>, autostart: Result<Value, String>, ignore: Result<Value, String> },
-    /// Answer of an ignore-rule change plus the fresh list; `clear` empties the new-rule field on success.
-    IgnoreDone { result: Result<Value, String>, list: Result<Value, String>, clear: Option<String> },
-    Checked { path: String, result: Result<Value, String> },
-    Saved { key: String, value: String, result: Result<Value, String> },
-}
 
 /// Login page state shown in the window.
 #[derive(Default)]
@@ -261,80 +251,6 @@ fn spawn_load(api: &Arc<Api>, tx: &Sender<Loaded>, account: i64, path: String) {
     });
 }
 
-/// Shows the settings state; `with_poll` also resets the interval field (not while the user types in it).
-fn refresh_settings(ui: &MainWindow, st: &SettingsState, with_poll: bool) {
-    ui.set_s_conflict(st.conflict_idx());
-    if with_poll {
-        ui.set_s_poll(st.settings.poll_interval.clone().into());
-    }
-    ui.set_s_lang(st.lang_idx());
-    ui.set_s_tray(st.tray_on());
-    ui.set_s_autostart(st.autostart);
-    ui.set_s_notice(st.notice.clone().into());
-    ui.set_ign_defaults_on(st.ignore.defaults_on);
-    ui.set_ign_defaults_n(st.ignore.defaults.len() as i32);
-    ui.set_ign_busy(st.ign_busy);
-    ui.set_ign_error(st.ign_error.clone().into());
-    ui.set_ign_check(st.ign_check.clone().into());
-    let same = {
-        let m = ui.get_ign_rules();
-        m.row_count() == st.ignore.rules.len() && st.ignore.rules.iter().enumerate().all(|(i, r)| m.row_data(i).is_some_and(|x| x.as_str() == r))
-    };
-    if !same {
-        let rows: Vec<SharedString> = st.ignore.rules.iter().map(|r| r.as_str().into()).collect();
-        ui.set_ign_rules(ModelRc::new(VecModel::from(rows)));
-    }
-}
-
-/// Sends one ignore-rule change, then reloads the list, all in one worker thread.
-fn spawn_ignore(ui: &MainWindow, api: &Arc<Api>, tx: &Sender<SettingsMsg>, st: &Rc<RefCell<SettingsState>>, req: Result<Request, String>, clear: Option<String>) {
-    if st.borrow().ign_busy {
-        return;
-    }
-    match req {
-        Err(e) => st.borrow_mut().ign_error = e,
-        Ok(req) => {
-            {
-                let mut s = st.borrow_mut();
-                s.ign_busy = true;
-                s.ign_error.clear();
-            }
-            let (api, tx) = (api.clone(), tx.clone());
-            std::thread::spawn(move || {
-                let result = api.post_json(&req.path, &req.body);
-                let list = api.get("/api/ignore");
-                let _ = tx.send(SettingsMsg::IgnoreDone { result, list, clear });
-            });
-        }
-    }
-    refresh_settings(ui, &st.borrow(), false);
-}
-
-/// Loads settings and autostart in one worker thread.
-fn spawn_settings_load(api: &Arc<Api>, tx: &Sender<SettingsMsg>) {
-    let (api, tx) = (api.clone(), tx.clone());
-    std::thread::spawn(move || {
-        let _ = tx.send(SettingsMsg::Loaded { settings: api.get("/api/settings"), autostart: api.get("/api/autostart"), ignore: api.get("/api/ignore") });
-    });
-}
-
-/// Validates and sends one setting; a validation error is shown at once, the daemon answer comes through `tx`.
-fn save_setting(ui: &MainWindow, api: &Arc<Api>, tx: &Sender<SettingsMsg>, st: &Rc<RefCell<SettingsState>>, key: &str, value: &str, req: Result<Request, String>) {
-    match req {
-        Err(e) => {
-            st.borrow_mut().failed(&e);
-            refresh_settings(ui, &st.borrow(), false);
-        }
-        Ok(req) => {
-            let (api, tx, key, value) = (api.clone(), tx.clone(), key.to_string(), value.to_string());
-            std::thread::spawn(move || {
-                let result = api.post_json(&req.path, &req.body);
-                let _ = tx.send(SettingsMsg::Saved { key, value, result });
-            });
-        }
-    }
-}
-
 /// Shows the picker state in the dialog.
 fn refresh_picker(ui: &MainWindow, st: &PickerState, dirs: &VecModel<DirRow>) {
     ui.set_picker_open(st.open);
@@ -437,86 +353,7 @@ fn main() {
     wiring::journal::connect(&ui, &api, &journal, &journal_model, &conflicts_model, &copies_model, &jtx, &ctx);
     let settings = Rc::new(RefCell::new(SettingsState::default()));
     let (stx, srx) = channel::<SettingsMsg>();
-    {
-        let (api, ui_w, st, stx) = (api.clone(), ui.as_weak(), settings.clone(), stx.clone());
-        ui.on_settings_set_conflict(move |i| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            let v = conflict_value(i);
-            let req = st.borrow().set_request("conflict", v);
-            save_setting(&ui, &api, &stx, &st, "conflict", v, req);
-        });
-    }
-    {
-        let (api, ui_w, st, stx) = (api.clone(), ui.as_weak(), settings.clone(), stx.clone());
-        ui.on_settings_set_poll(move |text| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            let v = text.trim().to_string();
-            let req = st.borrow().set_request("poll-interval", &v);
-            save_setting(&ui, &api, &stx, &st, "poll-interval", &v, req);
-        });
-    }
-    {
-        let (api, ui_w, st, stx) = (api.clone(), ui.as_weak(), settings.clone(), stx.clone());
-        ui.on_settings_set_lang(move |i| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            let v = lang_code(i);
-            let req = st.borrow().set_request("lang", v);
-            save_setting(&ui, &api, &stx, &st, "lang", v, req);
-        });
-    }
-    {
-        let (api, ui_w, st, stx) = (api.clone(), ui.as_weak(), settings.clone(), stx.clone());
-        ui.on_settings_set_tray(move |on| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            let v = if on { "on" } else { "off" };
-            let req = st.borrow().set_request("tray", v);
-            save_setting(&ui, &api, &stx, &st, "tray", v, req);
-        });
-    }
-    {
-        let (api, ui_w, st, stx) = (api.clone(), ui.as_weak(), settings.clone(), stx.clone());
-        ui.on_settings_set_autostart(move |on| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            let v = if on { "on" } else { "off" };
-            save_setting(&ui, &api, &stx, &st, "autostart", v, Ok(SettingsState::autostart_request(on)));
-        });
-    }
-    {
-        let (api, ui_w, st, stx) = (api.clone(), ui.as_weak(), settings.clone(), stx.clone());
-        ui.on_ignore_add(move |t| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            spawn_ignore(&ui, &api, &stx, &st, ignore::add_request(&t), Some(t.trim().to_string()));
-        });
-    }
-    {
-        let (api, ui_w, st, stx) = (api.clone(), ui.as_weak(), settings.clone(), stx.clone());
-        ui.on_ignore_remove(move |t| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            spawn_ignore(&ui, &api, &stx, &st, Ok(ignore::remove_request(&t)), None);
-        });
-    }
-    {
-        let (api, ui_w, st, stx) = (api.clone(), ui.as_weak(), settings.clone(), stx.clone());
-        ui.on_ignore_defaults(move |on| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            spawn_ignore(&ui, &api, &stx, &st, Ok(ignore::defaults_request(on)), None);
-        });
-    }
-    {
-        let (api, ui_w, st, stx) = (api.clone(), ui.as_weak(), settings.clone(), stx.clone());
-        ui.on_ignore_check(move |t| {
-            let Some(ui) = ui_w.upgrade() else { return };
-            let Some(q) = ignore::check_query(&t) else {
-                st.borrow_mut().ign_check = "Введите путь".into();
-                refresh_settings(&ui, &st.borrow(), false);
-                return;
-            };
-            let (api, tx, path) = (api.clone(), stx.clone(), t.trim().to_string());
-            std::thread::spawn(move || {
-                let _ = tx.send(SettingsMsg::Checked { path, result: api.get(&q) });
-            });
-        });
-    }
+    wiring::settings::connect(&ui, &api, &settings, &stx);
     let login = Rc::new(RefCell::new(LoginUi::default()));
     let (gtx, grx) = channel::<LoginMsg>();
     {
