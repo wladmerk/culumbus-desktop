@@ -20,8 +20,69 @@ pub struct AccInfo {
     pub signed_in: bool,
 }
 
+/// Sync progress from `/api/status.progress` (a pass in flight); not a warning, never part of the attention list.
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct Progress {
+    pub active: bool,
+    /// `listing`, `scanning`, `applying` (or empty).
+    pub phase: String,
+    /// Drive path of the link being processed; empty for the Drive listing stage.
+    pub link: String,
+    pub done: i64,
+    pub total: i64,
+}
+
+impl Progress {
+    /// Long text for the bottom bar; empty when no pass is running.
+    pub fn text(&self) -> String {
+        if !self.active {
+            return String::new();
+        }
+        if self.total > 0 {
+            return format!("Синхронизация: {} из {}", self.done.clamp(0, self.total), self.total);
+        }
+        match self.phase.as_str() {
+            "scanning" => "Сканирование…".into(),
+            "listing" => "Чтение Drive…".into(),
+            _ => "Синхронизация…".into(),
+        }
+    }
+
+    /// Short text for a narrow window ("158/272"); empty when no pass is running.
+    pub fn short(&self) -> String {
+        if !self.active {
+            return String::new();
+        }
+        if self.total > 0 {
+            format!("{}/{}", self.done.clamp(0, self.total), self.total)
+        } else {
+            "…".into()
+        }
+    }
+
+    /// Share done (0..1, clamped); `None` when unknown (no total yet) or no pass is running.
+    pub fn fraction(&self) -> Option<f32> {
+        if !self.active || self.total <= 0 {
+            return None;
+        }
+        Some((self.done.max(0) as f32 / self.total as f32).clamp(0.0, 1.0))
+    }
+}
+
+/// Reads the `progress` object; a missing or malformed field means "no pass running".
+pub fn parse_progress(p: &Value) -> Progress {
+    Progress {
+        active: p["active"].as_bool().unwrap_or(false),
+        phase: p["phase"].as_str().unwrap_or("").to_string(),
+        link: p["link"].as_str().unwrap_or("").to_string(),
+        done: p["done"].as_i64().unwrap_or(0).max(0),
+        total: p["total"].as_i64().unwrap_or(0).max(0),
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Snap {
+    pub progress: Progress,
     pub accounts: Vec<(i64, String, String, i32)>, // id, initial, email, kind
     pub acc_info: Vec<AccInfo>,
     pub links: Vec<(i64, String, String, String, i32)>, // account, name, path, status, kind
@@ -79,6 +140,7 @@ pub fn parse_status(st: &Value) -> Snap {
         let signed_in = acc.map_or(false, |x| x["signed_in"].as_bool().unwrap_or(false) && x["state"].as_str() != Some("needs_reauth"));
         s.guards.push(crate::model::allow::GuardLink { account, link: link.to_string(), mail, count: g["dels"].as_i64(), paused, signed_in });
     }
+    s.progress = parse_progress(&st["progress"]);
     s.pending_conflicts = st["pending_conflicts"].as_i64().unwrap_or(0).max(0);
     s.update_latest = parse_update(&st["update"]);
     s.update_current = st["update"]["current"].as_str().unwrap_or("").trim().to_string();
@@ -102,7 +164,9 @@ pub fn parse_status(st: &Value) -> Snap {
         let acc = l["account"].as_i64().unwrap_or(0);
         // A report without `account` (older daemon) matches by path alone.
         let rep = reports.iter().find(|r| r["link"] == path.as_str() && r["account"].as_i64().map_or(true, |a| a == acc));
+        let running = s.progress.active && !s.progress.link.is_empty() && s.progress.link == path;
         let (status, kind) = match rep {
+            _ if running => ("Синхронизация".to_string(), 4),
             Some(r) if r["error"].is_string() => (format!("Ошибка: {}", r["error"].as_str().unwrap_or("")), 2),
             Some(r) if r["guard"].is_string() => ("Остановлено защитой".to_string(), 1),
             Some(r) if r["errors"].as_array().map_or(false, |e| !e.is_empty()) => ("Есть ошибки".to_string(), 2),
@@ -209,6 +273,58 @@ pub fn action_ok_ticks(text: &str, kind: i32) -> u32 {
 
 #[cfg(test)]
 mod tests {
+
+    fn prog(v: serde_json::Value) -> Progress {
+        parse_progress(&v)
+    }
+
+    #[test]
+    fn progress_texts() {
+        let p = prog(serde_json::json!({"active": true, "phase": "applying", "done": 158, "total": 272}));
+        assert_eq!(p.text(), "Синхронизация: 158 из 272");
+        assert_eq!(p.short(), "158/272");
+        assert!((p.fraction().unwrap() - 158.0 / 272.0).abs() < 1e-6);
+        let p = prog(serde_json::json!({"active": true, "phase": "scanning", "done": 0, "total": 0}));
+        assert_eq!((p.text().as_str(), p.short().as_str(), p.fraction()), ("Сканирование…", "…", None));
+        assert_eq!(prog(serde_json::json!({"active": true, "phase": "listing"})).text(), "Чтение Drive…");
+        assert_eq!(prog(serde_json::json!({"active": true, "phase": "applying"})).text(), "Синхронизация…");
+        assert_eq!(prog(serde_json::json!({"active": true})).text(), "Синхронизация…");
+    }
+
+    #[test]
+    fn progress_idle_missing_and_odd_values() {
+        for v in [serde_json::json!(null), serde_json::json!({}), serde_json::json!({"active": false, "done": 5, "total": 9}), serde_json::json!({"active": "yes"})] {
+            let p = prog(v);
+            assert_eq!((p.text(), p.short(), p.fraction()), (String::new(), String::new(), None));
+        }
+        // done > total is clamped; negatives count as zero
+        let p = prog(serde_json::json!({"active": true, "done": 300, "total": 272}));
+        assert_eq!((p.text().as_str(), p.fraction()), ("Синхронизация: 272 из 272", Some(1.0)));
+        let p = prog(serde_json::json!({"active": true, "done": -4, "total": -2}));
+        assert_eq!((p.text().as_str(), p.fraction()), ("Синхронизация…", None));
+        let p = prog(serde_json::json!({"active": true, "done": -4, "total": 10}));
+        assert_eq!((p.text().as_str(), p.fraction()), ("Синхронизация: 0 из 10", Some(0.0)));
+    }
+
+    #[test]
+    fn running_link_shows_sync_pill() {
+        let st = serde_json::json!({
+            "accounts": [{"id": 1, "email": "a@b", "signed_in": true}],
+            "links_list": [
+                {"account": 1, "drive_path": "/A", "local_dir": "/a"},
+                {"account": 1, "drive_path": "/B", "local_dir": "/b"}],
+            "last_pass": {"result": {"reports": [{"link": "/A", "account": 1}]}},
+            "progress": {"active": true, "phase": "applying", "link": "/A", "done": 1, "total": 2}});
+        let s = parse_status(&st);
+        assert_eq!((s.links[0].3.as_str(), s.links[0].4), ("Синхронизация", 4));
+        assert_eq!(s.links[1].3, "Ждёт прохода");
+        // not active, or empty link (Drive listing stage): rows stay as before
+        for pr in [serde_json::json!({"active": false, "link": "/A"}), serde_json::json!({"active": true, "phase": "listing", "link": ""})] {
+            let mut v = st.clone();
+            v["progress"] = pr;
+            assert_eq!(parse_status(&v).links[0].3, "Готово");
+        }
+    }
     #[test]
     fn parses_update_field() {
         use super::parse_update;

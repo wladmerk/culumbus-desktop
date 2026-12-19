@@ -40,16 +40,17 @@ export component RailItem inherits Rectangle {
     }
 }
 
-// Status pill: rounded label with a colour chosen by kind (0 ok, 1 warn, 2 err, 3 idle).
+// Status pill: rounded label with a colour chosen by kind (0 ok, 1 warn, 2 err, 3 idle, 4 info).
 export component Pill inherits Rectangle {
     in property <string> text;
-    in property <int> kind; // 0 ok, 1 warn, 2 err, 3 idle
+    in property <int> kind; // 0 ok, 1 warn, 2 err, 3 idle, 4 info
     height: T.h-pill;
     width: lbl.preferred-width + 16px; // width follows the text
     border-radius: T.h-pill / 2;
     background: kind == 0 ? T.ok.with-alpha(0.16)
         : kind == 1 ? T.warn.with-alpha(0.16)
         : kind == 2 ? T.err.with-alpha(0.16)
+        : kind == 4 ? T.accent.with-alpha(0.16)
         : T.soft;
     lbl := Text {
         x: 8px;
@@ -59,7 +60,7 @@ export component Pill inherits Rectangle {
         font-size: T.fs-small;
         font-weight: T.fw-semibold;
         vertical-alignment: center;
-        color: kind == 0 ? T.ok : kind == 1 ? T.warn : kind == 2 ? T.err : T.muted;
+        color: kind == 0 ? T.ok : kind == 1 ? T.warn : kind == 2 ? T.err : kind == 4 ? T.accent : T.muted;
     }
 }
 

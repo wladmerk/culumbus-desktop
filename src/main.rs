@@ -175,6 +175,37 @@ mod layout_tests {
     }
 
     #[test]
+    fn progress_does_not_move_anything() {
+        // the bottom bar slot is reserved: a running pass (known or unknown total) moves neither the bar items nor the page blocks
+        for width in [1000.0, 560.0] {
+            for page in ["status", "folders", "journal"] {
+                let ui = page_ui(page, width);
+                let spec: Vec<(&str, &str)> = [("MainWindow::progress-box", "xywh"), ("MainWindow::version-label", "xywh")]
+                    .into_iter()
+                    .chain(if page == "status" { vec![("StatusPage::title", "xyh"), ("StatusPage::tiles", "xywh"), ("StatusPage::list-card", "xywh")] } else { vec![] })
+                    .collect();
+                for known in [true, false] {
+                    assert_stable(
+                        &ui,
+                        &format!("progress {page} @{width} known={known}"),
+                        &spec,
+                        &|u| {
+                            u.set_progress_text("".into());
+                            u.set_progress_short("".into());
+                            u.set_progress_frac(-1.0);
+                        },
+                        &|u| {
+                            u.set_progress_text(if known { "Синхронизация: 158 из 272" } else { "Сканирование…" }.into());
+                            u.set_progress_short(if known { "158/272" } else { "…" }.into());
+                            u.set_progress_frac(if known { 0.58 } else { -1.0 });
+                        },
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn indicator_slot_does_not_depend_on_the_alerts() {
         // the strip, the indicator slot and everything under the strip stay put whether there are no alerts, one, or all of them with the list open
         for width in [1000.0, 560.0] {

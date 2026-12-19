@@ -48,6 +48,9 @@ pub(crate) fn apply(ui: &MainWindow, s: &Snap, selected: i64, shown_acc: &Cell<i
     ui.set_heading(SharedString::from("Папки"));
     ui.set_subtitle(SharedString::from(mail));
     ui.set_version(SharedString::from(format!("culumbus {}", s.version)));
+    ui.set_progress_text(SharedString::from(s.progress.text()));
+    ui.set_progress_short(SharedString::from(s.progress.short()));
+    ui.set_progress_frac(s.progress.fraction().unwrap_or(-1.0));
     ui.set_paused(s.paused);
     let info = s.acc_info.iter().find(|i| i.id == sel);
     // The folder field follows the daemon only when the account or its saved folder changed,
