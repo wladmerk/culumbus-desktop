@@ -1,27 +1,7 @@
 // Account page: state, local folder, pause and sign-out for the selected Google account.
 import { T } from "../theme.slint";
-import { ScrollView, LineEdit } from "std-widgets.slint";
-import { Btn, Pill } from "../components.slint";
-
-// Card: bold title, optional muted hint, then the card's own content.
-component Card inherits Rectangle {
-    in property <string> title;
-    in property <string> hint: "";
-    height: cl.preferred-height;
-    background: T.card;
-    border-radius: T.r-card;
-    border-width: 1px;
-    border-color: T.line;
-    cl := VerticalLayout {
-        width: parent.width;
-        padding: 14px;
-        spacing: 10px;
-        alignment: start;
-        Text { text: root.title; color: T.text; font-size: 14px; font-weight: 700; }
-        if root.hint != "": Text { text: root.hint; color: T.muted; font-size: 13px; wrap: word-wrap; }
-        @children
-    }
-}
+import { ScrollView } from "std-widgets.slint";
+import { Btn, Pill, Card, FieldEdit } from "../components.slint";
 
 // Button that dims and ignores clicks while busy.
 component ActBtn inherits Rectangle {
@@ -31,7 +11,7 @@ component ActBtn inherits Rectangle {
     callback clicked();
     preferred-width: b.preferred-width;
     min-width: b.min-width;
-    height: 34px;
+    height: T.h-button;
     horizontal-stretch: 0;
     opacity: root.busy ? 0.45 : 1.0;
     b := Btn {
@@ -63,17 +43,17 @@ export component AccountPage inherits Rectangle {
         width: root.width;
         height: root.height;
         VerticalLayout {
-            padding: 18px; padding-left: 22px; padding-right: 22px; spacing: 10px; alignment: start;
-            Text { text: "Аккаунт"; color: T.text; font-size: 22px; font-weight: 800; }
-            Text { text: root.mail; color: T.muted; font-size: 14px; overflow: elide; }
+            padding: T.pad-page; spacing: T.gap; alignment: start;
+            Text { text: "Аккаунт"; color: T.text; font-size: T.fs-title; font-weight: T.fw-semibold; }
+            Text { text: root.mail; color: T.muted; font-size: T.fs-base; overflow: elide; }
             if root.notice != "": Rectangle {
                 height: nl.preferred-height;
                 border-radius: T.r-card;
                 background: T.warn.with-alpha(0.14);
                 nl := HorizontalLayout {
                     width: parent.width;
-                    padding: 12px;
-                    Text { text: root.notice; color: T.warn; font-size: 13px; wrap: word-wrap; }
+                    padding: 10px;
+                    Text { text: root.notice; color: T.warn; font-size: T.fs-small; wrap: word-wrap; }
                 }
             }
 
@@ -82,7 +62,7 @@ export component AccountPage inherits Rectangle {
                 HorizontalLayout {
                     spacing: 10px; alignment: start;
                     Pill { text: root.signed-in ? "Вошли" : "Нужен вход"; kind: root.signed-in ? 0 : 1; }
-                    Text { text: "Связей: " + root.links-count; color: T.text; font-size: 13px; vertical-alignment: center; }
+                    Text { text: "Связей: " + root.links-count; color: T.text; font-size: T.fs-base; vertical-alignment: center; }
                     if !root.signed-in: ActBtn { text: "Войти снова"; primary: true; busy: root.busy; clicked => { root.relogin(); } }
                 }
             }
@@ -91,20 +71,17 @@ export component AccountPage inherits Rectangle {
                 hint: "Новые папки этого аккаунта подключаются внутрь неё";
                 HorizontalLayout {
                     spacing: 10px;
-                    Rectangle {
-                        horizontal-stretch: 1; height: 36px; border-radius: T.r-field; border-width: 1px; border-color: T.line; background: T.bg;
-                        LineEdit {
-                            x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
-                            enabled: !root.busy;
-                            text <=> root.root-edit;
-                            placeholder-text: "/home/…";
-                            accepted => { root.save-root(self.text); }
-                        }
+                    FieldEdit {
+                        horizontal-stretch: 1;
+                        enabled: !root.busy;
+                        text <=> root.root-edit;
+                        placeholder: "/home/…";
+                        accepted(t) => { root.save-root(t); }
                     }
                     ActBtn { text: "Выбрать…"; busy: root.busy; clicked => { root.pick-root(); } }
                     ActBtn { text: "Сохранить"; busy: root.busy; clicked => { root.save-root(root.root-edit); } }
                 }
-                if root.root-result != "": Text { text: root.root-result; color: T.muted; font-size: 13px; wrap: word-wrap; }
+                if root.root-result != "": Text { text: root.root-result; color: T.muted; font-size: T.fs-small; wrap: word-wrap; }
             }
             Card {
                 title: "Пауза";
@@ -120,7 +97,7 @@ export component AccountPage inherits Rectangle {
                 HorizontalLayout {
                     alignment: start; spacing: 10px;
                     if root.confirm-mail != root.mail: ActBtn { text: "Выйти из аккаунта"; busy: root.busy; clicked => { root.confirm-mail = root.mail; } }
-                    if root.confirm-mail == root.mail: Text { text: "Выйти из аккаунта?"; color: T.text; font-size: 14px; vertical-alignment: center; }
+                    if root.confirm-mail == root.mail: Text { text: "Выйти из аккаунта?"; color: T.text; font-size: T.fs-base; vertical-alignment: center; }
                     if root.confirm-mail == root.mail: ActBtn { text: "Да, выйти"; primary: true; busy: root.busy; clicked => { root.confirm-mail = ""; root.logout(); } }
                     if root.confirm-mail == root.mail: ActBtn { text: "Отмена"; busy: root.busy; clicked => { root.confirm-mail = ""; } }
                 }

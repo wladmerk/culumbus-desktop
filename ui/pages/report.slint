@@ -2,29 +2,7 @@
 // "Сохранить файлом" and "Открыть на GitHub". Nothing is sent by the program; both buttons act only on a click.
 import { T } from "../theme.slint";
 import { TextEdit } from "std-widgets.slint";
-import { Btn } from "../components.slint";
-
-// Small switch in the theme colours. `checked` is only an input: a click reports the wanted value and the owner updates it.
-component Toggle inherits Rectangle {
-    in property <bool> checked;
-    in property <string> text;
-    callback toggled(bool);
-    height: 28px;
-    HorizontalLayout {
-        spacing: 10px; alignment: start;
-        Rectangle {
-            width: 40px; height: 22px; y: (parent.height - self.height) / 2; border-radius: 11px;
-            background: root.checked ? T.accent : T.line;
-            Rectangle {
-                width: 16px; height: 16px; border-radius: T.r-field; y: 3px;
-                x: root.checked ? parent.width - self.width - 3px : 3px;
-                background: T.card;
-            }
-        }
-        Text { text: root.text; color: T.text; font-size: 14px; vertical-alignment: center; }
-    }
-    TouchArea { clicked => { root.toggled(!root.checked); } }
-}
+import { Btn, ToggleRow } from "../components.slint";
 
 export component ReportPage inherits Rectangle {
     in property <bool> connected: true;
@@ -45,21 +23,22 @@ export component ReportPage inherits Rectangle {
     callback back();
 
     VerticalLayout {
-        padding: 18px; padding-left: 22px; padding-right: 22px; spacing: 10px;
+        padding: T.pad-page; spacing: T.gap;
 
         HorizontalLayout {
             spacing: 10px;
-            Text { text: "Сообщить о проблеме"; color: T.text; font-size: 22px; font-weight: 800; vertical-alignment: center; horizontal-stretch: 0; }
+            Text { text: "Сообщить о проблеме"; color: T.text; font-size: T.fs-title; font-weight: T.fw-semibold; vertical-alignment: center; horizontal-stretch: 0; }
             Rectangle { horizontal-stretch: 1; }
             Btn { text: "Назад"; primary: false; clicked => { root.back(); } }
         }
         Text {
             text: "Отчёт собирается без паролей, почты и (по умолчанию) имён файлов. Программа сама ничего не отправляет: вы читаете текст и решаете, что с ним делать. Обращение на GitHub публичное: его увидят все.";
-            color: T.muted; font-size: 13px; wrap: word-wrap;
+            color: T.muted; font-size: T.fs-small; wrap: word-wrap;
         }
 
-        Text { text: "Что делали, что ожидали и что получилось"; color: T.text; font-size: 13px; font-weight: 700; }
+        Text { text: "Что делали, что ожидали и что получилось"; color: T.text; font-size: T.fs-base; font-weight: T.fw-semibold; }
         TextEdit {
+            font-size: T.fs-base;
             height: 84px;
             placeholder-text: "Описание (необязательно)";
             text <=> root.note;
@@ -68,14 +47,15 @@ export component ReportPage inherits Rectangle {
         }
         HorizontalLayout {
             spacing: 10px;
-            Toggle {
+            ToggleRow {
                 text: "Скрыть имена файлов";
                 checked: root.hide-names;
+                instant: false;
                 toggled(on) => { root.hide-names-changed(on); }
             }
         }
 
-        Text { text: "Предпросмотр"; color: T.text; font-size: 13px; font-weight: 700; }
+        Text { text: "Предпросмотр"; color: T.text; font-size: T.fs-base; font-weight: T.fw-semibold; }
         Rectangle {
             vertical-stretch: 1;
             min-height: 120px;
@@ -94,6 +74,7 @@ export component ReportPage inherits Rectangle {
             }
             if root.error == "" && root.preview != "": TextEdit {
                 width: parent.width - 8px; height: parent.height - 8px; x: 4px; y: 4px;
+                font-size: T.fs-small;
                 read-only: true;
                 wrap: word-wrap;
                 text: root.preview;
@@ -101,15 +82,15 @@ export component ReportPage inherits Rectangle {
             }
             if root.error == "" && root.preview != "" && root.loading: Text {
                 x: parent.width - self.width - 20px; y: 8px;
-                text: "Обновляю отчёт…"; color: T.muted; font-size: 12px; font-weight: 700;
+                text: "Обновляю отчёт…"; color: T.muted; font-size: T.fs-small; font-weight: T.fw-medium;
             }
         }
 
-        if root.result != "": Text { text: root.result; color: T.ok; font-size: 13px; wrap: word-wrap; }
-        if root.action-error != "": Text { text: root.action-error; color: T.err; font-size: 13px; wrap: word-wrap; }
+        if root.result != "": Text { text: root.result; color: T.ok; font-size: T.fs-small; wrap: word-wrap; }
+        if root.action-error != "": Text { text: root.action-error; color: T.err; font-size: T.fs-small; wrap: word-wrap; }
         Text {
             text: "Внимание: страница GitHub откроется с этим текстом, а обращение, которое вы там отправите, будет опубликовано в открытом репозитории wladmerk/culumbus-cli и видно всем. Длинный текст в адрес не помещается и обрезается: проверьте его на странице GitHub перед отправкой.";
-            color: T.err; font-size: 13px; font-weight: 700; wrap: word-wrap;
+            color: T.err; font-size: T.fs-small; font-weight: T.fw-medium; wrap: word-wrap;
         }
         HorizontalLayout {
             spacing: 10px; alignment: start;

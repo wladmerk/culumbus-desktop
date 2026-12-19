@@ -28,6 +28,7 @@ export component MainWindow inherits Window {
     min-width: 560px; min-height: 380px;
     background: T.bg;
     default-font-family: "Inter";
+    default-font-size: T.fs-base;
 
     in-out property <string> page: "folders";
     in property <[Acc]> accounts;
@@ -208,15 +209,15 @@ export component MainWindow inherits Window {
         AccountStrip { accounts: root.accounts; highlight-add: root.no-account && root.page != "login"; paused: root.paused; z: 10; select(i) => { root.select-account(i); } add() => { root.lg-relogin = false; root.go-login(); } }
         Rectangle { height: 1px; background: T.line; }
         if root.conn-banner != "": Rectangle {
-            height: 36px; background: T.warn.with-alpha(0.16);
-            Text { x: 16px; width: parent.width - 32px; text: root.conn-banner; color: T.warn; font-size: 14px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+            height: 28px; background: T.warn.with-alpha(0.16);
+            Text { x: 16px; width: parent.width - 32px; text: root.conn-banner; color: T.warn; font-size: T.fs-base; font-weight: T.fw-semibold; vertical-alignment: center; overflow: elide; }
         }
         HorizontalLayout {
             // icon rail: drawn icon + caption, centred
             Rectangle {
                 width: 72px; background: T.nav;
                 VerticalLayout {
-                    padding-top: 12px; alignment: start; spacing: 4px;
+                    padding-top: 8px; alignment: start; spacing: 2px;
                     RailItem { label: "Состояние"; kind: 2; selected: root.page == "status"; clicked => { root.page = "status"; } }
                     RailItem { label: "Папки"; kind: 0; selected: root.page == "folders"; clicked => { root.page = "folders"; } }
                     RailItem { label: "Журнал"; kind: 1; selected: root.page == "journal"; clicked => { root.page = "journal"; } }
@@ -352,6 +353,7 @@ export component MainWindow inherits Window {
             // reached only from the Settings page button (no rail item)
             if root.page == "help": HelpPage { }
             if root.page == "folders" && !root.no-account: FoldersPage {
+                narrow: root.width < 760px;
                 rows: root.tree-rows;
                 subtitle: root.subtitle;
                 root-text: root.folders-root;
@@ -388,18 +390,18 @@ export component MainWindow inherits Window {
 
         Rectangle { height: 1px; background: T.line; }
         Rectangle {
-            height: 48px; background: T.nav;
+            height: 40px; background: T.nav;
             HorizontalLayout {
-                padding-left: 18px; padding-right: 18px; spacing: 10px;
+                padding-left: 16px; padding-right: 16px; spacing: 10px;
                 Rectangle {
-                    width: 170px;
-                    Rectangle { x: 0; width: 26px; height: 26px; border-radius: 13px; background: T.soft; y: (parent.height - self.height) / 2;
-                        Text { text: root.paused ? "▶" : "II"; color: T.muted; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; } }
+                    width: 150px;
+                    Rectangle { x: 0; width: 22px; height: 22px; border-radius: 11px; background: T.soft; y: (parent.height - self.height) / 2;
+                        Text { text: root.paused ? "▶" : "II"; color: T.muted; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; } }
                     opacity: root.connected ? 1.0 : 0.45;
-                    Text { x: 36px; text: root.paused ? "Возобновить" : "Пауза для всех"; color: T.muted; font-weight: 700; vertical-alignment: center; }
+                    Text { x: 30px; text: root.paused ? "Возобновить" : "Пауза для всех"; color: T.muted; font-size: T.fs-base; font-weight: T.fw-medium; vertical-alignment: center; }
                     TouchArea { clicked => { if root.connected { root.toggle-pause(); } } }
                 }
-                Text { text: root.version; color: T.muted; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: root.version; color: T.muted; font-size: T.fs-small; horizontal-alignment: right; vertical-alignment: center; horizontal-stretch: 1; }
             }
         }
     }
@@ -409,12 +411,12 @@ export component MainWindow inherits Window {
     if root.action-error != "" && (root.action-kind != 0 || root.page != "status"): Rectangle {
         z: 50;
         // over the empty middle of the bottom bar (pause button on the left, version on the right): no page content is covered
-        // up to three lines at the narrowest window; it grows only into the 2px strip above the bar
-        width: min(560px, root.width - 196px - 140px); height: 52px;
-        x: 196px; y: root.height - 50px;
+        // the height follows the text (one or two lines stay inside the 40px bar, three lines grow upwards, nothing is cut)
+        width: min(560px, root.width - 176px - 120px); height: min(60px, max(28px, msg.preferred-height + 14px));
+        x: 176px; y: root.height - self.height - 2px;
         border-radius: T.r-card; background: T.card;
         Rectangle { border-radius: T.r-card; background: root.action-tone.with-alpha(0.14); }
-        Text { x: 12px; y: 4px; width: parent.width - 52px; height: parent.height - 8px; text: root.action-error; color: root.action-tone; font-size: 12px; font-weight: 700; vertical-alignment: top; wrap: word-wrap; overflow: elide; }
+        msg := Text { x: 12px; y: 7px; width: parent.width - 52px; text: root.action-error; color: root.action-tone; font-size: T.fs-small; font-weight: T.fw-medium; vertical-alignment: top; wrap: word-wrap; }
         TouchArea { x: parent.width - 36px; width: 36px; clicked => { root.action-error = ""; } Text { text: "✕"; color: root.action-tone; horizontal-alignment: center; vertical-alignment: center; } }
     }
 

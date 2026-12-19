@@ -115,6 +115,48 @@ mod layout_tests {
     }
 
     #[test]
+    fn density_tokens_follow_the_thin_theme() {
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = MainWindow::new().unwrap();
+        let t = ui.global::<T>();
+        // Dictate-like density: 13px body, 28px buttons and fields, 26px small buttons, 24px chips, 36px list rows
+        assert_eq!((t.get_fs_base(), t.get_fs_title(), t.get_fs_small()), (13.0, 18.0, 12.0));
+        assert_eq!((t.get_h_button(), t.get_h_button_small(), t.get_h_field()), (28.0, 26.0, 28.0));
+        assert_eq!((t.get_h_chip(), t.get_h_row(), t.get_avatar()), (24.0, 36.0, 32.0));
+        assert_eq!((t.get_r_button(), t.get_r_field(), t.get_r_card(), t.get_r_window()), (8.0, 8.0, 12.0, 14.0));
+        // only the three Inter weights that are embedded
+        assert_eq!((t.get_fw_regular(), t.get_fw_medium(), t.get_fw_semibold()), (400, 500, 600));
+    }
+
+    #[test]
+    fn no_slint_file_uses_a_heavy_weight_or_a_raw_big_size() {
+        // The theme owns the weights and sizes; a literal weight above 600 would bring the web-service look back.
+        let mut files = vec![std::path::PathBuf::from("ui/main.slint")];
+        for dir in ["ui", "ui/pages"] {
+            for e in std::fs::read_dir(dir).unwrap() {
+                let p = e.unwrap().path();
+                if p.extension().map_or(false, |x| x == "slint") {
+                    files.push(p);
+                }
+            }
+        }
+        for f in files {
+            let text = std::fs::read_to_string(&f).unwrap();
+            for (n, line) in text.lines().enumerate() {
+                for w in ["700", "800", "900", "bold"] {
+                    assert!(!line.contains(&format!("font-weight: {w}")), "{}:{}: heavy font weight {w}", f.display(), n + 1);
+                }
+                if let Some(i) = line.find("font-size: ") {
+                    let v: String = line[i + 11..].chars().take_while(|c| c.is_ascii_digit()).collect();
+                    if let Ok(px) = v.parse::<u32>() {
+                        assert!(px <= 18, "{}:{}: font-size {px}px is larger than the page title", f.display(), n + 1);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn esc_closes_the_folder_dialog() {
         i_slint_backend_testing::init_no_event_loop();
         let ui = MainWindow::new().unwrap();

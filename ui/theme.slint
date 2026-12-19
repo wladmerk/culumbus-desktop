@@ -21,7 +21,8 @@ export global T {
     out property <color> line: dark ? #3A3A3C : #E5E5EA;
     out property <color> text: dark ? #F5F5F7 : #1D1D1F;
     out property <color> muted: dark ? #A1A1A6 : #636366;
-    out property <color> faint: dark ? #8E8E93 : #74747A;
+    // faint stays >= 4.5:1 on card and soft surfaces (it is used for text: timestamps, captions)
+    out property <color> faint: dark ? #9A9AA0 : #6A6A70;
 
     // System accent, already fitted for contrast per scheme by Rust (fallbacks until the portal answers or when it has none).
     in-out property <color> accent-light: #0A64D6;
@@ -29,14 +30,44 @@ export global T {
     out property <color> accent: dark ? accent-dark : accent-light;
     // Text on a filled accent button.
     out property <color> on-accent: dark ? #1C1C1E : #FFFFFF;
+    // Accent for small text (ghost button labels, links, selected captions): pulled toward the text colour so it keeps >= 4.5:1
+    // on the pale accent tint behind it (the plain accent is only fitted to 3:1, fine for fills and outlines).
+    out property <color> accent-text: dark ? accent.mix(text, 0.3) : accent.mix(text, 0.15);
 
     out property <color> ok: dark ? #30D158 : #156A2A;
     out property <color> warn: dark ? #F2C879 : #7A5200;
     out property <color> err: dark ? #FF8F88 : #BF1020;
 
-    // Radii: window and dialogs 14, large cards 12, buttons 10, small fields 8.
+    // Radii (as in Dictate's QSS): window and dialogs 14, cards 12, buttons and fields 8.
     out property <length> r-window: 14px;
     out property <length> r-card: 12px;
-    out property <length> r-button: 10px;
+    out property <length> r-button: 8px;
     out property <length> r-field: 8px;
+
+    // Typography: Inter, three weights only (never bolder than 600). Base 13px as in Dictate.
+    out property <length> fs-base: 13px;      // body, list rows, buttons
+    out property <length> fs-title: 18px;     // page title
+    out property <length> fs-value: 18px;     // numbers in the summary tiles
+    out property <length> fs-dialog: 15px;    // dialog title, block headings
+    out property <length> fs-section: 12px;   // section captions, card titles
+    out property <length> fs-small: 12px;     // hints, secondary lines, small buttons, chips
+    out property <length> fs-caption: 11px;   // icon-rail captions
+    out property <int> fw-regular: 400;
+    out property <int> fw-medium: 500;
+    out property <int> fw-semibold: 600;
+
+    // Density: heights of the interactive pieces (Dictate: button 7+14 padding ~ 28, small 26, field 7+10 ~ 28).
+    out property <length> h-button: 28px;
+    out property <length> h-button-small: 26px;
+    out property <length> h-field: 28px;
+    out property <length> h-chip: 24px;       // guard / update markers
+    out property <length> h-pill: 20px;       // status pill
+    out property <length> h-row: 36px;        // list rows (folders, links)
+    out property <length> h-row-log: 44px;    // journal rows: two lines (~30px of text) with 7px above and below
+    out property <length> h-tile: 64px;       // summary tile
+    out property <length> avatar: 32px;       // account avatar in the strip
+    out property <length> check: 16px;        // tree checkbox
+    out property <length> pad-page: 20px;     // page padding (all sides)
+    out property <length> pad-card: 12px;     // card content padding
+    out property <length> gap: 10px;          // between cards and blocks
 }

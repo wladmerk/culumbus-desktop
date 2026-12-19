@@ -1,36 +1,7 @@
 // Login page (three modes, see `mode`): Google client keys, browser sign-in with manual fallback, account and redirect info.
 import { T } from "../theme.slint";
-import { ScrollView, LineEdit } from "std-widgets.slint";
-import { Btn } from "../components.slint";
-
-// Card: bold title, optional muted hint, then the card's own content (same look as Settings).
-component Card inherits Rectangle {
-    in property <string> title;
-    in property <string> hint: "";
-    height: cl.preferred-height;
-    background: T.card;
-    border-radius: T.r-card;
-    border-width: 1px;
-    border-color: T.line;
-    cl := VerticalLayout {
-        width: parent.width;
-        padding: 14px;
-        spacing: 10px;
-        alignment: start;
-        Text { text: root.title; color: T.text; font-size: 14px; font-weight: 700; }
-        if root.hint != "": Text { text: root.hint; color: T.muted; font-size: 13px; wrap: word-wrap; }
-        @children
-    }
-}
-
-// Small accent text button (same look as on the folders page).
-component LinkBtn inherits Rectangle {
-    in property <string> text;
-    callback clicked;
-    width: t.preferred-width; height: 22px;
-    t := Text { text: root.text; color: T.accent; font-size: 12px; vertical-alignment: center; }
-    TouchArea { clicked => { root.clicked(); } }
-}
+import { ScrollView } from "std-widgets.slint";
+import { Btn, Card, LinkBtn, FieldEdit } from "../components.slint";
 
 export component LoginPage inherits Rectangle {
     in property <int> mode: 0;             // 0 first sign-in (no accounts), 1 add another account, 2 sign an existing account in again
@@ -59,13 +30,13 @@ export component LoginPage inherits Rectangle {
         width: root.width;
         height: root.height;
         VerticalLayout {
-            padding: 18px; padding-left: 22px; padding-right: 22px; spacing: 10px; alignment: start;
+            padding: T.pad-page; spacing: T.gap; alignment: start;
 
             // Header: title on the left, back button on the right
             HorizontalLayout {
                 spacing: 10px;
                 Text {
-                    text: root.mode == 1 ? "Добавить аккаунт Google" : "Вход в Google"; color: T.text; font-size: 22px; font-weight: 800;
+                    text: root.mode == 1 ? "Добавить аккаунт Google" : "Вход в Google"; color: T.text; font-size: T.fs-title; font-weight: T.fw-semibold;
                     vertical-alignment: center; horizontal-stretch: 0;
                 }
                 Rectangle { horizontal-stretch: 1; }
@@ -77,15 +48,15 @@ export component LoginPage inherits Rectangle {
                 background: T.warn.with-alpha(0.14);
                 nl := HorizontalLayout {
                     width: parent.width;
-                    padding: 12px;
-                    Text { text: root.notice; color: T.warn; font-size: 13px; wrap: word-wrap; }
+                    padding: 10px;
+                    Text { text: root.notice; color: T.warn; font-size: T.fs-small; wrap: word-wrap; }
                 }
             }
 
             // 1. Application keys. Add mode: one muted line until the user asks for the keys.
             if root.mode == 1 && !root.keys-open && root.has-client: HorizontalLayout {
                 spacing: 8px; alignment: start;
-                Text { text: "Используются общие ключи приложения"; color: T.muted; font-size: 13px; vertical-alignment: center; }
+                Text { text: "Используются общие ключи приложения"; color: T.muted; font-size: T.fs-small; vertical-alignment: center; }
                 LinkBtn { text: "Показать ключи"; clicked => { root.keys-open = true; } }
             }
             if root.mode != 1 || root.keys-open || !root.has-client: VerticalLayout {
@@ -97,8 +68,8 @@ export component LoginPage inherits Rectangle {
                     border-color: T.line;
                     bl := VerticalLayout {
                         width: parent.width;
-                        padding: 12px; padding-left: 14px; padding-right: 14px; spacing: 4px; alignment: start;
-                        Text { text: "Используются встроенные ключи приложения."; color: T.muted; font-size: 13px; wrap: word-wrap; }
+                        padding: T.pad-card; spacing: 4px; alignment: start;
+                        Text { text: "Используются встроенные ключи приложения."; color: T.muted; font-size: T.fs-small; wrap: word-wrap; }
                         HorizontalLayout { alignment: start; LinkBtn { text: "Использовать свои ключи"; clicked => { root.editing = true; } } }
                     }
                 }
@@ -107,34 +78,34 @@ export component LoginPage inherits Rectangle {
                     hint: "Ключи берутся из консоли Google Cloud (OAuth, тип «Приложение для ПК»)";
                     if root.client-error != "": Text {
                         text: "Файл ключей client.json не читается: " + root.client-error + ". Введите ключи заново: они заменят файл.";
-                        color: T.warn; font-size: 13px; wrap: word-wrap;
+                        color: T.warn; font-size: T.fs-small; wrap: word-wrap;
                     }
                     if root.has-client && !root.builtin: HorizontalLayout {
                         spacing: 8px; alignment: start;
                         Rectangle {
-                            width: 10px; height: 10px; border-radius: 5px;
+                            width: 8px; height: 8px; border-radius: 4px;
                             background: T.ok;
                         }
                         Text {
                             text: "Ключи сохранены (…" + root.client-hint + ")";
-                            color: T.text; font-size: 13px; vertical-alignment: center;
+                            color: T.text; font-size: T.fs-small; vertical-alignment: center;
                         }
                     }
                     if root.has-client && !root.builtin && !root.editing: HorizontalLayout {
                         alignment: start;
-                        Btn { text: "Заменить ключи"; primary: false; font-size: 13px; clicked => { root.editing = true; } }
+                        Btn { text: "Заменить ключи"; primary: false; clicked => { root.editing = true; } }
                     }
                     if !root.has-client || root.editing: VerticalLayout {
                         spacing: 8px;
-                        id-in := LineEdit { placeholder-text: "ID клиента"; }
-                        secret-in := LineEdit { placeholder-text: "Секрет клиента"; input-type: password; }
+                        id-in := FieldEdit { placeholder: "ID клиента"; }
+                        secret-in := FieldEdit { placeholder: "Секрет клиента"; input-type: InputType.password; }
                         if root.has-client && !root.builtin: Text {
                             text: "После смены ключей войдите заново, если вход не удаётся.";
-                            color: T.muted; font-size: 12px; wrap: word-wrap;
+                            color: T.muted; font-size: T.fs-small; wrap: word-wrap;
                         }
                         if root.builtin: Text {
                             text: "Свои ключи заменят встроенные. После смены войдите заново.";
-                            color: T.muted; font-size: 12px; wrap: word-wrap;
+                            color: T.muted; font-size: T.fs-small; wrap: word-wrap;
                         }
                         HorizontalLayout {
                             alignment: start; spacing: 8px;
@@ -161,9 +132,9 @@ export component LoginPage inherits Rectangle {
                 }
                 if root.mode == 1: Text {
                     text: "В браузере выберите другой аккаунт Google — тот, который хотите добавить.";
-                    color: T.muted; font-size: 13px; wrap: word-wrap;
+                    color: T.muted; font-size: T.fs-base; wrap: word-wrap;
                 }
-                if root.step-text != "": Text { text: root.step-text; color: T.muted; font-size: 13px; wrap: word-wrap; }
+                if root.step-text != "": Text { text: root.step-text; color: T.muted; font-size: T.fs-base; wrap: word-wrap; }
                 if root.mode == 1 && !root.manual-open: HorizontalLayout {
                     alignment: start;
                     LinkBtn { text: "Вход вручную"; clicked => { root.manual-open = true; } }
@@ -172,9 +143,9 @@ export component LoginPage inherits Rectangle {
                     spacing: 10px;
                     Text {
                         text: "Адрес, на который перешёл браузер после входа";
-                        color: T.text; font-size: 13px;
+                        color: T.text; font-size: T.fs-base;
                     }
-                    manual-in := LineEdit { placeholder-text: "http://127.0.0.1:…/?code=…&state=…"; }
+                    manual-in := FieldEdit { placeholder: "http://127.0.0.1:…/?code=…&state=…"; }
                     HorizontalLayout {
                         alignment: start;
                         Btn { text: "Завершить вход"; clicked => { root.finish-login(manual-in.text); } }
@@ -185,13 +156,13 @@ export component LoginPage inherits Rectangle {
             // 3. Account, only when signed in
             if root.signed-in && root.mode != 1: Card {
                 title: "Аккаунт";
-                Text { text: "Вы вошли как " + root.email; color: T.text; font-size: 14px; wrap: word-wrap; }
+                Text { text: "Вы вошли как " + root.email; color: T.text; font-size: T.fs-base; wrap: word-wrap; }
             }
 
             // 4. Redirect address for reference
             if root.redirect != "" && (root.mode != 1 || root.manual-open): Text {
                 text: "Адрес перенаправления: " + root.redirect;
-                color: T.faint; font-size: 12px; wrap: word-wrap;
+                color: T.faint; font-size: T.fs-small; wrap: word-wrap;
             }
         }
     }

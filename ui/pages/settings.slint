@@ -1,50 +1,30 @@
 // Settings page: conflicts, cloud polling, language, startup, ignore rules, help and report.
 import { T } from "../theme.slint";
-import { ScrollView, LineEdit, Switch, ListView } from "std-widgets.slint";
-import { Btn } from "../components.slint";
+import { ScrollView, ListView } from "std-widgets.slint";
+import { Btn, Card, Toggle, ToggleRow, FieldEdit } from "../components.slint";
 
-// Card: bold title, optional muted hint, then the card's own content.
-component Card inherits Rectangle {
-    in property <string> title;
-    in property <string> hint: "";
-    height: cl.preferred-height;
-    background: T.card;
-    border-radius: T.r-card;
-    border-width: 1px;
-    border-color: T.line;
-    cl := VerticalLayout {
-        width: parent.width;
-        padding: 14px;
-        spacing: 10px;
-        alignment: start;
-        Text { text: root.title; color: T.text; font-size: 14px; font-weight: 700; }
-        if root.hint != "": Text { text: root.hint; color: T.muted; font-size: 13px; wrap: word-wrap; }
-        @children
-    }
-}
-
-// Toggle button for one choice: accent fill when selected, outlined otherwise.
+// Toggle button for one choice: pale accent fill when selected, thin outline otherwise.
 component Seg inherits Rectangle {
     in property <string> text;
     in property <bool> selected: false;
     callback clicked();
-    height: 34px;
-    min-width: lbl.preferred-width + 24px;
-    border-radius: T.r-card;
+    height: T.h-button;
+    min-width: lbl.preferred-width + 28px;
+    border-radius: T.r-button;
     border-width: 1px;
-    border-color: root.selected ? T.accent : T.line;
-    background: root.selected ? T.accent.with-alpha(0.16) : transparent;
+    border-color: root.selected ? T.accent.with-alpha(0.7) : T.line;
+    background: root.selected ? T.accent.with-alpha(0.16) : (touch.has-hover ? T.soft : transparent);
     lbl := Text {
         width: parent.width;
         height: parent.height;
         text: root.text;
-        font-size: 14px;
-        font-weight: 800;
+        font-size: T.fs-base;
+        font-weight: T.fw-medium;
         horizontal-alignment: center;
         vertical-alignment: center;
-        color: root.selected ? T.accent : T.text;
+        color: root.selected ? T.accent-text : T.text;
     }
-    TouchArea { clicked => { root.clicked(); } }
+    touch := TouchArea { clicked => { root.clicked(); } }
 }
 
 export component SettingsPage inherits Rectangle {
@@ -81,16 +61,16 @@ export component SettingsPage inherits Rectangle {
         width: root.width;
         height: root.height;
         VerticalLayout {
-            padding: 18px; padding-left: 22px; padding-right: 22px; spacing: 10px; alignment: start;
-            Text { text: "Настройки"; color: T.text; font-size: 22px; font-weight: 800; }
+            padding: T.pad-page; spacing: T.gap; alignment: start;
+            Text { text: "Настройки"; color: T.text; font-size: T.fs-title; font-weight: T.fw-semibold; }
             if root.notice != "": Rectangle {
                 height: nl.preferred-height;
                 border-radius: T.r-card;
                 background: T.warn.with-alpha(0.14);
                 nl := HorizontalLayout {
                     width: parent.width;
-                    padding: 12px;
-                    Text { text: root.notice; color: T.warn; font-size: 13px; wrap: word-wrap; }
+                    padding: 10px;
+                    Text { text: root.notice; color: T.warn; font-size: T.fs-small; wrap: word-wrap; }
                 }
             }
 
@@ -111,14 +91,14 @@ export component SettingsPage inherits Rectangle {
                 title: "Проверка облака";
                 HorizontalLayout {
                     spacing: 10px; alignment: start;
-                    poll := LineEdit {
-                        width: 90px;
+                    poll := FieldEdit {
+                        width: 72px;
                         text: root.poll-text;
-                        accepted => { root.set-poll(self.text); }
+                        accepted(t) => { root.set-poll(t); }
                     }
                     Text {
                         text: "секунд между проверками (5–3600)";
-                        color: T.muted; font-size: 13px;
+                        color: T.muted; font-size: T.fs-small;
                         vertical-alignment: center;
                         wrap: word-wrap; // Inter is wider than the old font: shrink instead of pushing the button out at 560 px
                     }
@@ -141,15 +121,15 @@ export component SettingsPage inherits Rectangle {
             // 4. Startup
             Card {
                 title: "Запуск";
-                Switch {
+                ToggleRow {
                     text: "Значок в трее";
                     checked: root.tray-on;
-                    toggled => { root.set-tray(self.checked); }
+                    toggled(on) => { root.set-tray(on); }
                 }
-                Switch {
+                ToggleRow {
                     text: "Запускать при входе";
                     checked: root.autostart-on;
-                    toggled => { root.set-autostart(self.checked); }
+                    toggled(on) => { root.set-autostart(on); }
                 }
             }
 
@@ -157,10 +137,10 @@ export component SettingsPage inherits Rectangle {
             Card {
                 title: "Обновления";
                 hint: "Раз в сутки программа спрашивает GitHub, вышла ли новая версия. GitHub видит только сам запрос. Ничего не ставится без вашего пароля.";
-                Switch {
+                ToggleRow {
                     text: "Проверять обновления на GitHub";
                     checked: root.update-check-on;
-                    toggled => { root.set-update-check(self.checked); }
+                    toggled(on) => { root.set-update-check(on); }
                 }
             }
 
@@ -170,37 +150,25 @@ export component SettingsPage inherits Rectangle {
                 hint: "Игнорируемые файлы не загружаются, не скачиваются и никогда не удаляются. Синтаксис как в gitignore: *.log, /build, cache/, **/node_modules, !keep.log.";
                 HorizontalLayout {
                     spacing: 10px;
-                    Text { text: "Встроенный список"; color: T.text; font-size: 14px; vertical-alignment: center; }
+                    Text { text: "Встроенный список"; color: T.text; font-size: T.fs-base; vertical-alignment: center; }
                     // Data-bound switch: shows the daemon's value only, flips after the daemon answered.
                     VerticalLayout {
                         alignment: center;
-                        Rectangle {
-                            width: 44px; height: 24px; border-radius: 12px;
-                            background: root.ign-defaults-on ? T.accent : T.line;
-                            opacity: root.ign-busy ? 0.45 : 1.0;
-                            Rectangle {
-                                width: 18px; height: 18px; border-radius: 9px; background: white;
-                                y: 3px; x: root.ign-defaults-on ? parent.width - self.width - 3px : 3px;
-                            }
-                            Rectangle { border-radius: 12px; border-width: igfs.has-focus ? 2px : 0px; border-color: T.text; }
-                            igfs := FocusScope {
-                                key-pressed(e) => {
-                                    if (e.text == " " || e.text == "\n") { if !root.ign-busy { root.ign-defaults(!root.ign-defaults-on); } return accept; }
-                                    reject
-                                }
-                                TouchArea { clicked => { igfs.focus(); if !root.ign-busy { root.ign-defaults(!root.ign-defaults-on); } } }
-                            }
+                        Toggle {
+                            checked: root.ign-defaults-on;
+                            enabled: !root.ign-busy;
+                            toggled(on) => { root.ign-defaults(on); }
                         }
                     }
                 }
-                Text { text: "Встроенных правил: " + root.ign-defaults-n; color: T.muted; font-size: 13px; }
+                Text { text: "Встроенных правил: " + root.ign-defaults-n; color: T.muted; font-size: T.fs-small; }
                 HorizontalLayout {
                     spacing: 10px;
-                    LineEdit {
+                    FieldEdit {
                         horizontal-stretch: 1;
-                        placeholder-text: "Новое правило";
+                        placeholder: "Новое правило";
                         text <=> root.ign-new;
-                        accepted => { if !root.ign-busy { root.ign-add(self.text); } }
+                        accepted(t) => { if !root.ign-busy { root.ign-add(t); } }
                     }
                     Btn {
                         text: "Добавить"; primary: false;
@@ -208,16 +176,16 @@ export component SettingsPage inherits Rectangle {
                         clicked => { if !root.ign-busy { root.ign-add(root.ign-new); } }
                     }
                 }
-                if root.ign-rules.length == 0: Text { text: "Своих правил нет"; color: T.muted; font-size: 13px; }
+                if root.ign-rules.length == 0: Text { text: "Своих правил нет"; color: T.muted; font-size: T.fs-small; }
                 if root.ign-rules.length > 0: ListView {
-                    height: min(160px, root.ign-rules.length * 32px);
+                    height: min(156px, root.ign-rules.length * 30px);
                     for rule in root.ign-rules: HorizontalLayout {
-                        height: 32px;
+                        height: 30px;
                         spacing: 10px;
                         padding-right: 0px;
-                        Text { text: rule; color: T.text; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                        Text { text: rule; color: T.text; font-size: T.fs-base; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                         Btn {
-                            text: "Удалить"; primary: false; height: 26px;
+                            text: "Удалить"; primary: false; small: true;
                             opacity: root.ign-busy ? 0.45 : 1;
                             clicked => { if !root.ign-busy { root.ign-remove(rule); } }
                         }
@@ -225,16 +193,16 @@ export component SettingsPage inherits Rectangle {
                 }
                 HorizontalLayout {
                     spacing: 10px;
-                    LineEdit {
+                    FieldEdit {
                         horizontal-stretch: 1;
-                        placeholder-text: "Проверить путь, например /Папка/файл.log";
+                        placeholder: "Проверить путь, например /Папка/файл.log";
                         text <=> root.ign-path;
-                        accepted => { root.ign-check-path(self.text); }
+                        accepted(t) => { root.ign-check-path(t); }
                     }
                     Btn { text: "Проверить"; primary: false; clicked => { root.ign-check-path(root.ign-path); } }
                 }
-                if root.ign-check != "": Text { text: root.ign-check; color: T.text; font-size: 13px; wrap: word-wrap; }
-                if root.ign-error != "": Text { text: root.ign-error; color: T.warn; font-size: 13px; wrap: word-wrap; }
+                if root.ign-check != "": Text { text: root.ign-check; color: T.text; font-size: T.fs-small; wrap: word-wrap; }
+                if root.ign-error != "": Text { text: root.ign-error; color: T.warn; font-size: T.fs-small; wrap: word-wrap; }
             }
 
             // 6. Help and report

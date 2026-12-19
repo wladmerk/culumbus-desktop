@@ -1,9 +1,10 @@
-// Small reusable pieces of the Status window: status dot and icon-rail item.
+// Small reusable pieces of the window: status dot, icon-rail item, pill, buttons, toggle, card, link button.
+// Sizes and weights come from T (theme.slint): thin macOS-like density, weights 400/500/600 only.
 import { T } from "theme.slint";
 
 export component Dot inherits Rectangle {
     in property <int> kind; // 0 ok, 1 busy, 2 error, 3 idle
-    width: 14px; height: 14px; border-radius: 7px;
+    width: 12px; height: 12px; border-radius: 6px;
     border-width: 2px; border-color: T.strip;
     background: kind == 0 ? T.ok : kind == 1 ? T.accent : kind == 2 ? T.err : T.faint;
 }
@@ -13,18 +14,18 @@ export component RailItem inherits Rectangle {
     in property <bool> selected;
     in property <int> kind; // 0 folder, 1 feed
     callback clicked();
-    height: 60px;
+    height: 54px;
     Rectangle {
-        width: 60px; height: 56px; x: (parent.width - self.width) / 2; y: 2px; border-radius: T.r-button;
-        background: root.selected ? T.accent.with-alpha(0.16) : transparent;
+        width: 62px; height: 50px; x: (parent.width - self.width) / 2; y: 2px; border-radius: T.r-button;
+        background: root.selected ? T.accent.with-alpha(0.16) : touch.has-hover ? T.soft : transparent;
         VerticalLayout {
             alignment: center; spacing: 3px;
             Rectangle {
-                height: 24px;
+                height: 18px;
                 Path {
-                    width: 24px; height: 24px; x: (parent.width - self.width) / 2;
+                    width: 18px; height: 18px; x: (parent.width - self.width) / 2;
                     viewbox-width: 24; viewbox-height: 24;
-                    stroke: root.selected ? T.accent : T.muted; stroke-width: 1.8px; fill: transparent;
+                    stroke: root.selected ? T.accent-text : T.muted; stroke-width: 1.7px; fill: transparent;
                     commands: root.kind == 0
                         ? "M3 6.5 A1.5 1.5 0 0 1 4.5 5 H9 L11 7.5 H19.5 A1.5 1.5 0 0 1 21 9 V17.5 A1.5 1.5 0 0 1 19.5 19 H4.5 A1.5 1.5 0 0 1 3 17.5 Z"
                         : root.kind == 1 ? "M4 5 H20 V16 H9 L4 20 Z"
@@ -33,9 +34,9 @@ export component RailItem inherits Rectangle {
                         : "M4 7 H20 M4 12 H20 M4 17 H20";
                 }
             }
-            Text { text: root.label; font-size: 11px; font-weight: 700; horizontal-alignment: center; color: root.selected ? T.accent : T.muted; }
+            Text { text: root.label; font-size: T.fs-caption; font-weight: T.fw-medium; horizontal-alignment: center; color: root.selected ? T.accent-text : T.muted; }
         }
-        TouchArea { clicked => { root.clicked(); } }
+        touch := TouchArea { clicked => { root.clicked(); } }
     }
 }
 
@@ -43,40 +44,40 @@ export component RailItem inherits Rectangle {
 export component Pill inherits Rectangle {
     in property <string> text;
     in property <int> kind; // 0 ok, 1 warn, 2 err, 3 idle
-    height: 22px;
-    width: lbl.preferred-width + 20px; // width follows the text
-    border-radius: 11px;
+    height: T.h-pill;
+    width: lbl.preferred-width + 16px; // width follows the text
+    border-radius: T.h-pill / 2;
     background: kind == 0 ? T.ok.with-alpha(0.16)
         : kind == 1 ? T.warn.with-alpha(0.16)
         : kind == 2 ? T.err.with-alpha(0.16)
         : T.soft;
     lbl := Text {
-        x: 10px;
+        x: 8px;
         width: self.preferred-width;
         height: parent.height;
         text: root.text;
-        font-size: 12px;
-        font-weight: 800;
+        font-size: T.fs-small;
+        font-weight: T.fw-semibold;
         vertical-alignment: center;
         color: kind == 0 ? T.ok : kind == 1 ? T.warn : kind == 2 ? T.err : T.muted;
     }
 }
 
-// Button: primary (filled accent) or ghost (outlined accent).
+// Button: primary (filled accent) or ghost (1px accent outline). `small` is the 26px variant for dense rows.
 export component Btn inherits Rectangle {
     in property <string> text;
     in property <bool> primary: true;
-    in property <length> font-size: 14px;
+    in property <bool> small: false;
+    in property <length> font-size: root.small ? T.fs-small : T.fs-base;
     callback clicked();
-    height: 34px;
+    height: root.small ? T.h-button-small : T.h-button;
     border-radius: T.r-button;
-    background: root.primary ? T.accent : transparent;
+    background: root.primary ? (touch.has-hover ? T.accent.mix(T.text, 0.08) : T.accent) : (touch.has-hover ? T.accent.with-alpha(0.08) : transparent);
     border-width: root.primary ? 0px : 1px;
-    border-color: T.accent;
-    opacity: touch.has-hover ? 0.9 : 1.0;
-    // Natural width follows the label, so the button is visible inside layouts too.
-    preferred-width: lbl.preferred-width + 32px;
-    min-width: lbl.preferred-width + 32px;
+    border-color: T.accent.with-alpha(0.7);
+    // Natural width follows the label (padding 14px, small 12px), so the button is visible inside layouts too.
+    preferred-width: lbl.preferred-width + (root.small ? 24px : 28px);
+    min-width: lbl.preferred-width + (root.small ? 24px : 28px);
     horizontal-stretch: 0;
     lbl := Text {
         // Centred inside the button; width comes from the text, not from the parent.
@@ -85,13 +86,118 @@ export component Btn inherits Rectangle {
         height: parent.height;
         text: root.text;
         font-size: root.font-size;
-        font-weight: 800;
+        font-weight: root.primary ? T.fw-semibold : T.fw-medium;
         horizontal-alignment: center;
         vertical-alignment: center;
-        color: root.primary ? T.on-accent : T.accent;
+        color: root.primary ? T.on-accent : T.accent-text;
     }
     touch := TouchArea {
         clicked => { root.clicked(); }
+    }
+}
+
+// Small accent text button inside dense rows (tree, login).
+export component LinkBtn inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    width: t.preferred-width; height: 20px;
+    t := Text { text: root.text; color: T.accent-text; font-size: T.fs-small; font-weight: T.fw-medium; vertical-alignment: center; }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+// Compact switch (34x20, knob 16). `instant: true` flips at once (std Switch behaviour); otherwise it only shows `checked`
+// and flips after the owner changed the bound value (data-bound switches). Space or Enter toggles it from the keyboard.
+export component Toggle inherits Rectangle {
+    in-out property <bool> checked;
+    in property <bool> instant: false;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    width: 34px; height: 20px; border-radius: 10px;
+    background: root.checked ? T.accent : T.line;
+    opacity: root.enabled ? 1.0 : 0.45;
+    Rectangle {
+        width: 16px; height: 16px; border-radius: 8px; background: white;
+        y: 2px; x: root.checked ? parent.width - self.width - 2px : 2px;
+    }
+    Rectangle { border-radius: 10px; border-width: fs.has-focus ? 2px : 0px; border-color: T.text; }
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == "\n") { root.flip(); return accept; }
+            reject
+        }
+        TouchArea { enabled: root.enabled; clicked => { fs.focus(); root.flip(); } }
+    }
+    function flip() {
+        let next = !root.checked;
+        if (root.instant) { root.checked = next; }
+        root.toggled(next);
+    }
+}
+
+// Switch with its label on the right.
+export component ToggleRow inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    in property <bool> instant: true;
+    callback toggled(bool);
+    height: T.h-button;
+    HorizontalLayout {
+        spacing: 10px; alignment: start;
+        VerticalLayout { alignment: center; Toggle { checked <=> root.checked; instant: root.instant; toggled(b) => { root.toggled(b); } } }
+        Text { text: root.text; color: T.text; font-size: T.fs-base; vertical-alignment: center; }
+    }
+}
+
+// Card: semibold title, optional muted hint, then the card's own content.
+export component Card inherits Rectangle {
+    in property <string> title;
+    in property <string> hint: "";
+    height: cl.preferred-height;
+    background: T.card;
+    border-radius: T.r-card;
+    border-width: 1px;
+    border-color: T.line;
+    cl := VerticalLayout {
+        width: parent.width;
+        padding: T.pad-card;
+        spacing: 8px;
+        alignment: start;
+        Text { text: root.title; color: T.text; font-size: T.fs-base; font-weight: T.fw-semibold; }
+        if root.hint != "": Text { text: root.hint; color: T.muted; font-size: T.fs-small; wrap: word-wrap; }
+        @children
+    }
+}
+
+// Single-line text field: 1px line, radius 8, height 28, padding 10 (accent outline while focused). Replaces the std LineEdit,
+// whose own chrome is taller and heavier than the rest of the window.
+export component FieldEdit inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> enabled: true;
+    in property <InputType> input-type: InputType.text;
+    callback accepted(string);
+    callback edited(string);
+    height: T.h-field; border-radius: T.r-field; border-width: 1px;
+    border-color: input.has-focus ? T.accent : T.line;
+    background: T.bg;
+    opacity: root.enabled ? 1.0 : 0.55;
+    clip: true;
+    input := TextInput {
+        x: 10px; width: parent.width - 20px; height: parent.height;
+        vertical-alignment: center;
+        text <=> root.text;
+        enabled: root.enabled;
+        single-line: true;
+        input-type: root.input-type;
+        font-size: T.fs-base; color: T.text;
+        selection-background-color: T.accent.with-alpha(0.35); selection-foreground-color: T.text;
+        accepted => { root.accepted(self.text); }
+        edited => { root.edited(self.text); }
+    }
+    if root.text == "": Text {
+        x: 10px; width: parent.width - 20px; height: parent.height;
+        text: root.placeholder; color: T.faint; font-size: T.fs-base; vertical-alignment: center; overflow: elide;
     }
 }
 
@@ -101,7 +207,7 @@ export component NoAccount inherits Rectangle {
     Text {
         width: parent.width - 80px; x: 40px;
         text: "Аккаунт Google не подключён. Нажмите «+» вверху слева и войдите в Google.";
-        color: T.muted; font-size: 15px; wrap: word-wrap;
+        color: T.muted; font-size: T.fs-base; wrap: word-wrap;
         horizontal-alignment: center; vertical-alignment: center;
     }
 }

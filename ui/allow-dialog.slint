@@ -1,7 +1,7 @@
 // Modal dialog: confirm lifting the mass-deletion guard. The user must type "да"; state lives in the host.
 import { T } from "theme.slint";
-import { LineEdit, ScrollView } from "std-widgets.slint";
-import { Btn } from "components.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Btn, FieldEdit } from "components.slint";
 
 export component AllowDialog inherits Rectangle {
     in property <bool> visible-dialog;
@@ -31,37 +31,33 @@ export component AllowDialog inherits Rectangle {
             clip: true;
             TouchArea { }
             body := VerticalLayout {
-                padding: 16px; spacing: 10px;
-                Text { text: "Разрешить удаления?"; color: T.text; font-size: 16px; font-weight: 800; }
-                Text { text: "Остановлены связи:"; color: T.muted; font-size: 13px; }
+                padding: 16px; spacing: 8px;
+                Text { text: "Разрешить удаления?"; color: T.text; font-size: T.fs-dialog; font-weight: T.fw-semibold; }
+                Text { text: "Остановлены связи:"; color: T.muted; font-size: T.fs-small; }
                 // the list scrolls past ~110px, so the buttons below stay visible in a low window
                 Rectangle {
                     preferred-height: list-text.preferred-height + 4px; max-height: 110px; min-height: 40px; vertical-stretch: 1;
                     ScrollView {
                         x: 0; y: 0; width: parent.width; height: parent.height;
                         viewport-width: self.width - 12px; viewport-height: list-text.preferred-height;
-                        list-text := Text { x: 0; y: 0; width: parent.width - 12px; text: root.list; color: T.text; font-size: 13px; font-weight: 700; wrap: word-wrap; }
+                        list-text := Text { x: 0; y: 0; width: parent.width - 12px; text: root.list; color: T.text; font-size: T.fs-base; font-weight: T.fw-medium; wrap: word-wrap; }
                     }
                 }
                 Text {
                     text: "Защита остановила синхронизацию этих связей: в каждой планируется много удалений. Одно подтверждение разрешает все удаления этих связей за один проход, по файлам подтверждать не нужно. Файлы уходят в корзину (системную и Drive), не окончательно. Сначала проверьте папки.";
-                    color: T.text; font-size: 12px; wrap: word-wrap;
+                    color: T.text; font-size: T.fs-small; wrap: word-wrap;
                 }
-                if root.stale: Text { text: "Список изменился, закройте и откройте диалог заново"; color: T.warn; font-size: 13px; font-weight: 700; wrap: word-wrap; }
-                Text { text: "Чтобы продолжить, впишите слово «да»:"; color: T.muted; font-size: 13px; }
-                Rectangle {
-                    height: 36px; border-radius: T.r-field; border-width: 1px; border-color: T.line; background: T.bg;
-                    LineEdit {
-                        x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
-                        text <=> root.input; placeholder-text: "да";
-                        accepted => { if (root.can-confirm) { root.confirm(); } }
-                    }
+                if root.stale: Text { text: "Список изменился, закройте и откройте диалог заново"; color: T.warn; font-size: T.fs-small; font-weight: T.fw-semibold; wrap: word-wrap; }
+                Text { text: "Чтобы продолжить, впишите слово «да»:"; color: T.muted; font-size: T.fs-small; }
+                FieldEdit {
+                    text <=> root.input; placeholder: "да";
+                    accepted(t) => { if (root.can-confirm) { root.confirm(); } }
                 }
-                if root.error != "": Text { text: root.error; color: T.err; font-size: 13px; wrap: word-wrap; }
+                if root.error != "": Text { text: root.error; color: T.err; font-size: T.fs-small; wrap: word-wrap; }
                 HorizontalLayout {
-                    spacing: 8px; height: 34px; alignment: end;
+                    spacing: 8px; height: T.h-button; alignment: end;
                     Btn { text: "Отмена"; primary: false; clicked => { root.cancel(); } }
-                    Btn { width: 190px; text: root.busy ? "Разрешаю…" : "Разрешить для всех"; opacity: root.can-confirm ? 1.0 : 0.45; clicked => { if (root.can-confirm) { root.confirm(); } } }
+                    Btn { text: root.busy ? "Разрешаю…" : "Разрешить для всех"; opacity: root.can-confirm ? 1.0 : 0.45; clicked => { if (root.can-confirm) { root.confirm(); } } }
                 }
             }
         }
