@@ -82,9 +82,16 @@ export component FoldersPage inherits Rectangle {
         }
         root-row := HorizontalLayout {
             spacing: T.gap; height: rootcl.preferred-height;
-            if root.rf-visible && !root.narrow: RootFilesCard {
-                compact: false; text: root.rf-text; checked: root.rf-enabled; enabled: !(root.busy || root.root-busy);
-                toggled(on) => { root.toggle-root-files(on); }
+            // wide window: the slot of the root-files card is always there (fixed width), the card only shows in it,
+            // so its appearance never changes the width of the account-folder card next to it
+            if !root.narrow: Rectangle {
+                width: 240px;
+                rf-card := RootFilesCard {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    visible: root.rf-visible;
+                    compact: false; text: root.rf-text; checked: root.rf-enabled; enabled: !(root.busy || root.root-busy);
+                    toggled(on) => { root.toggle-root-files(on); }
+                }
             }
             Rectangle {
                 horizontal-stretch: 1;
@@ -175,8 +182,12 @@ export component FoldersPage inherits Rectangle {
             background: T.card; border-radius: T.r-card; border-width: 1px; border-color: T.line;
             VerticalLayout {
                 padding: T.pad-card; spacing: 6px;
-                Text { text: "Изменения" + (root.changes.length > 0 ? " (" + root.changes.length + ")" : ""); color: T.text; font-size: T.fs-base; font-weight: T.fw-semibold; }
-                if root.result-text != "": Text { text: root.result-text; color: T.muted; font-size: T.fs-small; wrap: word-wrap; }
+                // title row: the download size lives on its right (one line, always there), so it never pushes anything
+                changes-title := HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: "Изменения" + (root.changes.length > 0 ? " (" + root.changes.length + ")" : ""); color: T.text; font-size: T.fs-base; font-weight: T.fw-semibold; vertical-alignment: center; horizontal-stretch: 0; }
+                    Text { text: root.download-text != "" ? "Будет скачано: " + root.download-text : ""; color: T.text; font-size: T.fs-base; horizontal-alignment: right; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
+                }
                 if root.changes.length > 0: Rectangle {
                     height: min(root.changes.length * 26px, 120px); clip: true;
                     VerticalLayout {
@@ -207,18 +218,21 @@ export component FoldersPage inherits Rectangle {
                     }
                     }
                 }
-                if root.download-text != "": Text { text: "Будет скачано: " + root.download-text; color: T.text; font-size: T.fs-base; }
-                if root.space-note != "": Rectangle {
-                    background: root.space-kind == 2 ? T.err.with-alpha(0.14) : T.warn.with-alpha(0.14);
-                    border-radius: T.r-field;
-                    height: note.preferred-height + 12px;
-                    note := Text {
-                        x: 8px; width: parent.width - 16px; y: 6px;
-                        text: root.space-note; wrap: word-wrap; font-size: T.fs-small;
-                        color: root.space-kind == 2 ? T.err : T.warn;
+                // message slot: a fixed two-line height that is always reserved, so a note never moves the buttons below it.
+                // One message at a time, most urgent first: space warning, missing account folder, result of the last apply.
+                msg-slot := Rectangle {
+                    property <string> msg: root.space-note != "" ? root.space-note
+                        : root.needs-root ? "Сначала задайте папку аккаунта на компьютере (поле выше) или выберите для каждой папки «В другую папку…»"
+                        : root.result-text;
+                    height: 34px; border-radius: T.r-field; clip: true;
+                    background: root.space-note == "" ? transparent : root.space-kind == 2 ? T.err.with-alpha(0.14) : T.warn.with-alpha(0.14);
+                    Text {
+                        x: 8px; y: 0px; width: parent.width - 16px; height: parent.height;
+                        text: parent.msg; wrap: word-wrap; font-size: T.fs-small; vertical-alignment: center;
+                        color: root.space-note == "" ? T.muted : root.space-kind == 2 ? T.err : T.warn;
                     }
                 }
-                HorizontalLayout {
+                apply-row := HorizontalLayout {
                     spacing: 8px; alignment: start; padding-top: 2px;
                     Btn {
                         text: root.busy ? "Применяю…" : "Применить"; primary: true;
@@ -226,10 +240,6 @@ export component FoldersPage inherits Rectangle {
                         clicked => { if (root.can-apply) { root.apply(); } }
                     }
                     Btn { text: "Отменить"; primary: false; clicked => { if (!root.busy) { root.cancel(); } } }
-                }
-                if root.needs-root: Text {
-                    text: "Сначала задайте папку аккаунта на компьютере (поле выше) или выберите для каждой папки «В другую папку…»";
-                    color: T.muted; font-size: T.fs-small; wrap: word-wrap;
                 }
             }
         }

@@ -182,10 +182,11 @@ impl Poll {
         }
         let Some(ui) = self.ui_w.upgrade() else { return };
         self.auto_hide_banner(&ui);
-        if let Some(mut s) = newest {
-            s.conn_down = self.conn.update(s.connected, now_ms());
+        // The clock decides "no connection" on every tick, not the return of a request; a failed answer never wipes the data.
+        let changed = self.conn.feed(&mut self.s.last.borrow_mut(), newest, now_ms());
+        if changed {
+            let s = self.s.last.borrow();
             self.s.eff_sel.set(apply(&ui, &s, self.s.selected.get(), &self.s.shown_acc));
-            *self.s.last.borrow_mut() = s;
         }
         let sel = self.s.eff_sel.get();
         self.follow_account(&ui, sel);

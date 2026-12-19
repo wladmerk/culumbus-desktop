@@ -68,6 +68,9 @@ export component JournalPage inherits Rectangle {
         }
         list-card := Rectangle {
             vertical-stretch: 1; min-height: 160px;
+            // heights of the overlays laid over the card: the event list lives between them, so no row is ever covered
+            property <length> top-h: root.conflicts.length > 0 ? min(conflicts-box.preferred-height, root.win-h * 0.24) : 0px;
+            property <length> bottom-h: bottom-box.height;
             background: T.card; border-radius: T.r-card; border-width: 1px; border-color: T.line; clip: true;
             if root.notice != "": Text {
                 text: root.notice; color: T.muted; horizontal-alignment: center; vertical-alignment: center;
@@ -75,7 +78,8 @@ export component JournalPage inherits Rectangle {
             if root.notice == "" && root.rows.length == 0: Text {
                 text: root.connected ? "Событий нет" : "Нет данных: нет связи с демоном"; color: T.muted; horizontal-alignment: center; vertical-alignment: center;
             }
-            if root.notice == "": ListView {
+            if root.notice == "": rows-list := ListView {
+                x: 0px; y: list-card.top-h; width: parent.width; height: max(0px, parent.height - list-card.top-h - list-card.bottom-h);
                 for r[i] in root.rows: Rectangle {
                     // two lines (13px + 12px, ~30px) centred with 7px above and below
                     height: T.h-row-log;
@@ -105,10 +109,11 @@ export component JournalPage inherits Rectangle {
                 }
             }
             // pending conflicts: overlay at the top of the list card (own natural height, capped), the card itself never changes size
-            if root.conflicts.length > 0: Rectangle {
+            conflicts-top := Rectangle {
             x: 0px; y: 0px; width: parent.width; z: 5; background: T.card; border-radius: T.r-card;
+            visible: root.conflicts.length > 0;
             Rectangle { background: T.warn.with-alpha(0.10); border-radius: T.r-card; }
-            height: min(conflicts-box.preferred-height, root.win-h * 0.24);
+            height: list-card.top-h;
             clip: true;
             ScrollView {
                 x: 0; y: 0; width: parent.width; height: parent.height;
@@ -152,8 +157,8 @@ export component JournalPage inherits Rectangle {
             }
         }
             // bottom overlay: "newer events" / "more" buttons and the saved copies; the list card keeps its size
-            VerticalLayout {
-                x: 0px; y: 0px; width: parent.width; height: parent.height; alignment: end; spacing: 4px; z: 5;
+            bottom-box := VerticalLayout {
+                x: 0px; width: parent.width; height: self.preferred-height; y: parent.height - self.height; alignment: end; spacing: 4px; z: 5;
                 if root.has-new: Rectangle {
                     height: T.h-button + 8px; background: T.card;
                     HorizontalLayout { alignment: center; padding-top: 4px; padding-bottom: 4px;

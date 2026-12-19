@@ -80,12 +80,28 @@ pub fn parse_progress(p: &Value) -> Progress {
     }
 }
 
+/// A link whose last pass failed (feeds the attention indicator).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LinkError {
+    pub account: i64,
+    pub link: String,
+    /// The error is about the login (revoked or foreign token): the "sign in" alert already covers it.
+    pub auth: bool,
+}
+
+/// Does a daemon error text mean "sign in again"? Same markers as the daemon's own `auth::is_reauth_error`.
+pub fn is_auth_error(e: &str) -> bool {
+    ["invalid_grant", "invalid_client", "unauthorized_client"].iter().any(|k| e.contains(k))
+}
+
 #[derive(Clone, Default)]
 pub struct Snap {
     pub progress: Progress,
     pub accounts: Vec<(i64, String, String, i32)>, // id, initial, email, kind
     pub acc_info: Vec<AccInfo>,
     pub links: Vec<(i64, String, String, String, i32)>, // account, name, path, status, kind
+    /// Links whose last pass ended with an error, even when the status line shows something stronger (a guard stop).
+    pub link_errors: Vec<LinkError>,
     pub paused: bool,
     pub version: String,
     pub connected: bool,
@@ -164,6 +180,11 @@ pub fn parse_status(st: &Value) -> Snap {
         let acc = l["account"].as_i64().unwrap_or(0);
         // A report without `account` (older daemon) matches by path alone.
         let rep = reports.iter().find(|r| r["link"] == path.as_str() && r["account"].as_i64().map_or(true, |a| a == acc));
+        // the report's own errors count even when the status line shows the guard stop instead
+        let failed = rep.and_then(|r| r["error"].as_str().map(|e| is_auth_error(e)).or_else(|| r["errors"].as_array().filter(|e| !e.is_empty()).map(|e| e.iter().any(|x| x.as_str().map_or(false, is_auth_error)))));
+        if let Some(auth) = failed {
+            s.link_errors.push(LinkError { account: acc, link: path.clone(), auth });
+        }
         let running = s.progress.active && !s.progress.link.is_empty() && s.progress.link == path;
         let (status, kind) = match rep {
             _ if running => ("Синхронизация".to_string(), 4),
@@ -209,25 +230,46 @@ pub fn symlinks_note(n: i64) -> String {
 /// How long the daemon may stay silent (from the window start or from the last answer) before "no connection" is shown.
 pub const CONN_GRACE_MS: u64 = 3000;
 
-/// Tracks the run of failed snapshots; time is a parameter (milliseconds on any steady clock) so it is testable.
+/// Keeps the snapshot the window shows and decides, by the wall clock, when the connection counts as lost.
+/// A failed request never replaces good data: the last good snapshot stays until the daemon answers again.
+/// Time is a parameter (milliseconds on any steady clock) so it is testable.
 pub struct ConnTrack {
-    fail_since: Option<u64>,
+    last_ok: u64,
+    down: bool,
+    applied: bool,
 }
 
 impl ConnTrack {
     /// The window has just opened: the first attempt counts from `now_ms`.
     pub fn new(now_ms: u64) -> Self {
-        ConnTrack { fail_since: Some(now_ms) }
+        ConnTrack { last_ok: now_ms, down: false, applied: false }
     }
 
-    /// Feeds one snapshot result; returns true when the connection counts as lost.
-    pub fn update(&mut self, connected: bool, now_ms: u64) -> bool {
-        if connected {
-            self.fail_since = None;
-            return false;
+    /// Called on every timer tick with the newest snapshot that arrived (if any).
+    /// Updates `shown` (the snapshot the window displays) and returns true when it must be shown again.
+    /// Silence of `CONN_GRACE_MS` since the last good answer marks the connection as lost, whether or not a request is still pending.
+    pub fn feed(&mut self, shown: &mut Snap, fresh: Option<Snap>, now_ms: u64) -> bool {
+        let mut changed = !self.applied;
+        self.applied = true;
+        if let Some(s) = fresh.filter(|s| s.connected) {
+            self.last_ok = now_ms;
+            *shown = s;
+            changed = true;
         }
-        let since = *self.fail_since.get_or_insert(now_ms);
-        now_ms.saturating_sub(since) >= CONN_GRACE_MS
+        let down = now_ms.saturating_sub(self.last_ok) >= CONN_GRACE_MS;
+        if down != self.down {
+            self.down = down;
+            changed = true;
+        }
+        if changed {
+            shown.conn_down = down;
+            if down {
+                // the data stays on screen, only live things (progress) are cleared
+                shown.connected = false;
+                shown.progress = Progress::default();
+            }
+        }
+        changed
     }
 }
 
@@ -381,24 +423,64 @@ mod tests {
         assert!(!no_accounts(&Snap::default()));
     }
 
+    fn good(n: &str) -> Snap {
+        Snap { connected: true, version: n.into(), accounts: vec![(1, "A".into(), "a@x.test".into(), 0)], ..Default::default() }
+    }
+
     #[test]
-    fn connection_is_unknown_for_three_seconds() {
+    fn connection_is_unknown_for_three_seconds_by_the_clock() {
         let mut t = ConnTrack::new(1000);
-        assert!(!t.update(false, 1000)); // first failed answer right at the start
-        assert!(!t.update(false, 2000));
-        assert!(!t.update(false, 3999));
-        assert!(t.update(false, 4000)); // 3 s of failures in a row
-        assert!(t.update(false, 9000));
-        assert!(!t.update(true, 9500)); // an answer clears it at once
-        assert!(!t.update(false, 10_000)); // a new run of failures starts its own grace period
-        assert!(!t.update(false, 12_999));
-        assert!(t.update(false, 13_000));
+        let mut shown = Snap::default();
+        assert!(t.feed(&mut shown, Some(Snap::default()), 1000)); // first show
+        assert!(!shown.conn_down);
+        assert!(!t.feed(&mut shown, None, 3999)); // no answer at all (request still hanging): still inside the grace period
+        assert!(t.feed(&mut shown, None, 4000)); // 3 s after the start, a pending request does not matter
+        assert!(shown.conn_down && !shown.connected);
+        assert!(!t.feed(&mut shown, None, 9000)); // nothing new to show
+    }
+
+    #[test]
+    fn failed_requests_keep_the_last_good_data() {
+        let mut t = ConnTrack::new(0);
+        let mut shown = Snap::default();
+        t.feed(&mut shown, Some(good("1")), 100);
+        assert_eq!(shown.accounts.len(), 1);
+        // failed snapshots inside the grace period change nothing
+        assert!(!t.feed(&mut shown, Some(Snap::default()), 1100));
+        assert!(shown.connected && !shown.conn_down && shown.version == "1");
+        // after the grace period the data stays, only the connection flags change
+        assert!(t.feed(&mut shown, Some(Snap::default()), 3100));
+        assert!(shown.conn_down && !shown.connected && shown.accounts.len() == 1 && shown.version == "1");
+        // an answer clears it at once and a new run of failures starts its own grace period
+        assert!(t.feed(&mut shown, Some(good("2")), 9500));
+        assert!(!shown.conn_down && shown.connected && shown.version == "2");
+        assert!(!t.feed(&mut shown, None, 12_499));
+        assert!(t.feed(&mut shown, None, 12_500));
     }
 
     #[test]
     fn slow_first_answer_never_shows_the_banner() {
         let mut t = ConnTrack::new(0);
-        assert!(!t.update(true, 2100)); // the daemon answered after 2 s
+        let mut shown = Snap::default();
+        assert!(t.feed(&mut shown, None, 0));
+        t.feed(&mut shown, Some(good("1")), 2100); // the daemon answered after 2 s
+        assert!(!shown.conn_down && shown.connected);
+    }
+
+    #[test]
+    fn report_errors_survive_a_guard_stop() {
+        let st = json!({
+            "accounts": [{"id": 1, "email": "a@x.test", "signed_in": true}],
+            "links_list": [{"account": 1, "drive_path": "/A"}, {"account": 1, "drive_path": "/B"}, {"account": 1, "drive_path": "/C"}],
+            "last_pass": {"result": {"reports": [
+                {"link": "/A", "account": 1, "guard": "too many", "errors": ["x: boom"]},
+                {"link": "/B", "account": 1, "error": "400: {\"error\": \"invalid_grant\"}"},
+                {"link": "/C", "account": 1}
+            ]}}
+        });
+        let s = parse_status(&st);
+        assert_eq!(s.links[0].3, "Остановлено защитой");
+        assert_eq!(s.link_errors, vec![LinkError { account: 1, link: "/A".into(), auth: false }, LinkError { account: 1, link: "/B".into(), auth: true }]);
     }
 
     #[test]

@@ -54,7 +54,7 @@ export component MainWindow inherits Window {
         if (kind == 1) { root.select-account(acc); root.lg-relogin = true; root.go-login(); }
         else if (kind == 2) { root.allow-deletes-open(); }
         else if (kind == 3) { root.page = "journal"; }
-        else if (kind == 4) { root.page = "journal"; if (!root.journal-problems) { root.journal-toggle-problems(); } }
+        else if (kind == 4) { if (acc >= 0) { root.select-account(acc); } root.page = "journal"; if (!root.journal-problems) { root.journal-toggle-problems(); } }
     }
     in-out property <string> action-error;
     in-out property <int> action-kind: 2; // 0 ok, 1 warning, 2 error
@@ -441,24 +441,30 @@ export component MainWindow inherits Window {
     if root.alerts-open && root.alerts.length > 0: Rectangle {
         z: 60; x: 0px; y: 0px; width: root.width; height: root.height;
         TouchArea { clicked => { root.alerts-open = false; } }
-        Rectangle {
-            // fixed row height (texts are one line, elided), so the panel height never depends on text measuring
-            width: min(380px, root.width - 32px); height: root.alerts.length * 88px + 2 * T.pad-card - 10px; // first row 78px (no separator), the others 88px
+        alerts-panel := Rectangle {
+            // fixed row height (texts are one line, elided), so the panel height never depends on text measuring;
+            // a long list stops above the bottom bar (strip 44px above, bar 41px + 8px below) and scrolls inside
+            property <length> natural: root.alerts.length * 88px + 2 * T.pad-card - 10px; // first row 78px (no separator), the others 88px
+            width: min(380px, root.width - 32px); height: min(self.natural, max(96px, root.height - 44px - 49px));
             x: root.width - self.width - 16px; y: 44px;
             border-radius: T.r-card; background: T.card; border-width: 1px; border-color: T.line; clip: true;
             TouchArea { }
-            VerticalLayout {
-                padding: T.pad-card; spacing: 0px; alignment: start;
-                for a[i] in root.alerts: Rectangle {
-                    height: i > 0 ? 88px : 78px;
-                    Rectangle { y: 0px; height: 1px; background: T.line; visible: i > 0; }
-                    VerticalLayout {
-                        padding-top: i > 0 ? 10px : 0px; spacing: 2px; alignment: start;
-                        Text { text: a.text; color: a.kind <= 1 ? T.err : T.text; font-size: T.fs-base; font-weight: T.fw-semibold; overflow: elide; }
-                        Text { text: a.detail; color: T.muted; font-size: T.fs-small; overflow: elide; }
-                        HorizontalLayout {
-                            alignment: start; padding-top: 4px;
-                            if a.action != "": Btn { text: a.action; small: true; primary: false; clicked => { root.alert-act(a.kind, a.acc); } }
+            Flickable {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                viewport-width: self.width; viewport-height: parent.natural;
+                VerticalLayout {
+                    padding: T.pad-card; spacing: 0px; alignment: start;
+                    for a[i] in root.alerts: Rectangle {
+                        height: i > 0 ? 88px : 78px;
+                        Rectangle { y: 0px; height: 1px; background: T.line; visible: i > 0; }
+                        VerticalLayout {
+                            padding-top: i > 0 ? 10px : 0px; spacing: 2px; alignment: start;
+                            Text { text: a.text; color: a.kind <= 1 ? T.err : T.text; font-size: T.fs-base; font-weight: T.fw-semibold; overflow: elide; }
+                            Text { text: a.detail; color: T.muted; font-size: T.fs-small; overflow: elide; }
+                            HorizontalLayout {
+                                alignment: start; padding-top: 4px;
+                                if a.action != "": Btn { text: a.action; small: true; primary: false; clicked => { root.alert-act(a.kind, a.acc); } }
+                            }
                         }
                     }
                 }

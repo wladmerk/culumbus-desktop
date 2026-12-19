@@ -356,11 +356,11 @@ mod layout_tests {
     fn folders_warnings_do_not_move_the_page() {
         for width in [1000.0, 700.0] {
             let ui = page_ui("folders", width);
-            // the root-files card changes the width of the account-folder card in the wide layout: only its y and height count
+            // the root-files card has its own reserved slot: the account-folder card next to it keeps x, y, width and height
             assert_stable(
                 &ui,
                 &format!("folders @{width}"),
-                &[("FoldersPage::title", "xyh"), ("FoldersPage::root-row", "yh"), ("FoldersPage::list-card", "xywh")],
+                &[("FoldersPage::title", "xyh"), ("FoldersPage::root-row", "xywh"), ("FoldersPage::rootcl", "xywh"), ("FoldersPage::list-card", "xywh")],
                 &|u| {
                     u.set_folders_rf_visible(false);
                     u.set_folders_notice("".into());
@@ -387,6 +387,150 @@ mod layout_tests {
         ui.set_folders_space_note("Мало места".into());
         ui.set_folders_space_kind(1);
         assert_eq!(calm, geometry(&ui, &spec), "the changes panel moved something above itself");
+    }
+
+    #[test]
+    fn changes_panel_notes_do_not_move_its_buttons() {
+        // inside the "Изменения" panel: download size, space warning, missing account folder and the apply result share fixed slots
+        let ui = page_ui("folders", 1000.0);
+        ui.set_folders_changes(ModelRc::new(VecModel::from(vec![ChangeRow { text: "Скачать: a".into(), kind: 0, path: "a".into(), can_pick: false, local: "".into(), local_short: "".into() }])));
+        assert_stable(
+            &ui,
+            "changes panel",
+            &[("FoldersPage::changes-title", "xywh"), ("FoldersPage::msg-slot", "xywh"), ("FoldersPage::apply-row", "xywh"), ("FoldersPage::list-card", "xywh")],
+            &|u| {
+                u.set_folders_download("".into());
+                u.set_folders_space_note("".into());
+                u.set_folders_space_kind(0);
+                u.set_folders_needs_root(false);
+                u.set_folders_result("".into());
+            },
+            &|u| {
+                u.set_folders_download("1,2 ГБ".into());
+                u.set_folders_space_note("Не хватит места: свободного места меньше, чем нужно для загрузки.".into());
+                u.set_folders_space_kind(2);
+                u.set_folders_needs_root(true);
+                u.set_folders_result("Выполнено: 2. Ошибки: Папка A: сеть пропала; Папка B: нет доступа".into());
+            },
+        );
+        // each message alone
+        for (note, root, result) in [("Большая загрузка", false, ""), ("", true, ""), ("", false, "Готово: 3 действия")] {
+            ui.set_folders_space_note(note.into());
+            ui.set_folders_needs_root(root);
+            ui.set_folders_result(result.into());
+            let g = geometry(&ui, &[("FoldersPage::msg-slot", "xywh"), ("FoldersPage::apply-row", "xywh")]);
+            ui.set_folders_space_note("".into());
+            ui.set_folders_needs_root(false);
+            ui.set_folders_result("".into());
+            assert_eq!(g, geometry(&ui, &[("FoldersPage::msg-slot", "xywh"), ("FoldersPage::apply-row", "xywh")]));
+        }
+    }
+
+    #[test]
+    fn login_notes_do_not_move_the_page() {
+        for width in [1000.0, 700.0] {
+            let ui = page_ui("login", width);
+            ui.set_no_account(true);
+            ui.set_lg_has_client(false);
+            assert_stable(
+                &ui,
+                &format!("login @{width}"),
+                &[("LoginPage::title", "xyh"), ("LoginPage::keys-error", "xywh"), ("LoginPage::step-slot", "xywh"), ("LoginPage::manual-box", "xywh")],
+                &|u| {
+                    u.set_lg_error("".into());
+                    u.set_lg_step("".into());
+                    u.set_lg_notice("".into());
+                },
+                &|u| {
+                    u.set_lg_error("expected value at line 1 column 1".into());
+                    u.set_lg_step("Откройте страницу входа и разрешите доступ в браузере, затем вернитесь в окно: вход завершится сам".into());
+                    u.set_lg_notice("Сначала сохраните ключи".into());
+                },
+            );
+        }
+    }
+
+    #[test]
+    fn journal_rows_are_not_covered_by_the_overlays() {
+        // conflicts on top, "newer events" / "more" / saved copies at the bottom: the event list lives between them
+        for width in [1000.0, 700.0] {
+            let ui = page_ui("journal", width);
+            let rows: Vec<EventRow> = (0..30).map(|i| EventRow { text: format!("e{i}").into(), who: "w".into(), detail: "d".into(), ago: "1 мин".into(), level: 0, guard: false, link: "".into(), account: 0 }).collect();
+            ui.set_journal_rows(ModelRc::new(VecModel::from(rows)));
+            ui.set_journal_conflicts(ModelRc::new(VecModel::from(vec![
+                ConflictRow { path: "a/Plan.xlsx".into(), info: "x".into() },
+                ConflictRow { path: "b/Notes.md".into(), info: "y".into() },
+                ConflictRow { path: "c/Doc.md".into(), info: "z".into() },
+            ])));
+            ui.set_journal_copies(ModelRc::new(VecModel::from(vec![
+                CopyRow { key: "k1".into(), when: "1".into(), path: "r".into(), side: "облако".into(), size: "1".into(), restorable: true },
+                CopyRow { key: "k2".into(), when: "1".into(), path: "n".into(), side: "облако".into(), size: "0".into(), restorable: false },
+            ])));
+            ui.set_journal_has_more(true);
+            ui.set_journal_has_new(true);
+            slint::platform::update_timers_and_animations();
+            let one = |id: &str| {
+                let f: Vec<_> = ElementHandle::find_by_element_id(&ui, id).collect();
+                assert_eq!(f.len(), 1, "{id}");
+                (f[0].absolute_position(), f[0].size())
+            };
+            let (card, _) = one("JournalPage::list-card");
+            let (top_p, top_s) = one("JournalPage::conflicts-top");
+            let (bot_p, _) = one("JournalPage::bottom-box");
+            let (list_p, list_s) = one("JournalPage::rows-list");
+            assert!(top_s.height > 40.0, "@{width}: the conflicts overlay has no height");
+            assert!(list_p.y >= top_p.y + top_s.height - 0.5, "@{width}: the first row is under the conflicts overlay: list {list_p:?} overlay {top_p:?} {top_s:?}");
+            assert!(list_p.y + list_s.height <= bot_p.y + 0.5, "@{width}: the last row is under the bottom overlay: list {list_p:?} {list_s:?} bottom {bot_p:?}");
+            assert!(bot_p.y >= card.y, "@{width}: the bottom overlay sticks out of the card");
+            // the card itself keeps its size whatever the overlays do
+            let before = geometry(&ui, &[("JournalPage::list-card", "xywh")]);
+            ui.set_journal_conflicts(ModelRc::new(VecModel::from(Vec::<ConflictRow>::new())));
+            ui.set_journal_copies(ModelRc::new(VecModel::from(Vec::<CopyRow>::new())));
+            ui.set_journal_has_more(false);
+            ui.set_journal_has_new(false);
+            assert_eq!(before, geometry(&ui, &[("JournalPage::list-card", "xywh")]), "@{width}");
+        }
+    }
+
+    #[test]
+    fn account_row_stops_before_the_indicator_slot() {
+        for width in [1000.0, 560.0] {
+            let ui = page_ui("status", width);
+            let accs: Vec<Acc> = (0..14).map(|i| Acc { ini: "A".into(), color: slint::Color::from_rgb_u8(80, 80, 200), mail: format!("a{i}@x.test").into(), kind: 0, selected: i == 0 }).collect();
+            ui.set_accounts(ModelRc::new(VecModel::from(accs)));
+            slint::platform::update_timers_and_animations();
+            let one = |id: &str| {
+                let f: Vec<_> = ElementHandle::find_by_element_id(&ui, id).collect();
+                assert_eq!(f.len(), 1, "{id}");
+                (f[0].absolute_position(), f[0].size())
+            };
+            let (row_p, row_s) = one("AccountStrip::acc-row");
+            let (ind_p, _) = one("AccountStrip::indicator");
+            assert!(row_p.x + row_s.width <= ind_p.x, "@{width}: the account row reaches under the indicator slot");
+            assert!(row_s.width > 100.0, "@{width}: the account row has no room: {row_s:?}");
+        }
+    }
+
+    #[test]
+    fn long_alert_list_stays_above_the_bottom_bar_and_scrolls() {
+        for height in [640.0, 400.0] {
+            let ui = page_ui_h("status", 1000.0, height);
+            let many: Vec<AlertRow> = (0..12).map(|i| AlertRow { kind: 4, text: format!("Ошибки последнего прохода: {i}").into(), detail: "Аккаунт".into(), action: "Показать ошибки".into(), acc: 0 }).collect();
+            ui.set_alerts(ModelRc::new(VecModel::from(many)));
+            ui.set_alerts_open(true);
+            slint::platform::update_timers_and_animations();
+            let f: Vec<_> = ElementHandle::find_by_element_id(&ui, "MainWindow::alerts-panel").collect();
+            assert_eq!(f.len(), 1);
+            let (p, s) = (f[0].absolute_position(), f[0].size());
+            // the bottom bar is 40px + 1px line
+            assert!(p.y + s.height <= height - 41.0, "@{height}: the list covers the bottom bar: {p:?} {s:?}");
+            assert!(s.height >= 96.0, "@{height}: the list has no room");
+            // few alerts: the panel keeps its natural height
+            ui.set_alerts(all_alerts());
+            slint::platform::update_timers_and_animations();
+            let s2 = ElementHandle::find_by_element_id(&ui, "MainWindow::alerts-panel").next().unwrap().size();
+            assert!(s2.height > 200.0 && s2.height <= s.height.max(400.0), "@{height}: {s2:?}");
+        }
     }
 
     #[test]

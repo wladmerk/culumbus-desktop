@@ -36,7 +36,7 @@ export component LoginPage inherits Rectangle {
             // the warning shares the title row (one line, elided): it never adds a block that pushes the page down
             HorizontalLayout {
                 spacing: 10px;
-                Text {
+                title := Text {
                     text: root.mode == 1 ? "Добавить аккаунт Google" : "Вход в Google"; color: T.text; font-size: T.fs-title; font-weight: T.fw-semibold;
                     vertical-alignment: center; horizontal-stretch: 0;
                 }
@@ -67,9 +67,14 @@ export component LoginPage inherits Rectangle {
                 if !root.builtin || root.editing: Card {
                     title: "1. Ключи приложения Google";
                     hint: "Ключи берутся из консоли Google Cloud (OAuth, тип «Приложение для ПК»)";
-                    if root.client-error != "": Text {
-                        text: "Файл ключей client.json не читается: " + root.client-error + ". Введите ключи заново: они заменят файл.";
-                        color: T.warn; font-size: T.fs-small; wrap: word-wrap;
+                    // fixed two-line slot, always reserved: the error text only fills it (nothing below moves when it appears)
+                    keys-error := Rectangle {
+                        height: 32px; clip: true;
+                        Text {
+                            x: 0px; y: 0px; width: parent.width; height: parent.height; vertical-alignment: top;
+                            text: root.client-error == "" ? "" : "Файл ключей client.json не читается: " + root.client-error + ". Введите ключи заново: они заменят файл.";
+                            color: T.warn; font-size: T.fs-small; wrap: word-wrap;
+                        }
                     }
                     if root.has-client && !root.builtin: HorizontalLayout {
                         spacing: 8px; alignment: start;
@@ -125,12 +130,16 @@ export component LoginPage inherits Rectangle {
                     text: "В браузере выберите другой аккаунт Google — тот, который хотите добавить.";
                     color: T.muted; font-size: T.fs-base; wrap: word-wrap;
                 }
-                if root.step-text != "": Text { text: root.step-text; color: T.muted; font-size: T.fs-base; wrap: word-wrap; }
+                // status of the sign-in: a fixed two-line slot, always reserved, so a new status never pushes the fields below it
+                step-slot := Rectangle {
+                    height: 38px; clip: true;
+                    Text { x: 0px; y: 0px; width: parent.width; height: parent.height; vertical-alignment: top; text: root.step-text; color: T.muted; font-size: T.fs-base; wrap: word-wrap; }
+                }
                 if root.mode == 1 && !root.manual-open: HorizontalLayout {
                     alignment: start;
                     LinkBtn { text: "Вход вручную"; clicked => { root.manual-open = true; } }
                 }
-                if root.mode != 1 || root.manual-open: VerticalLayout {
+                if root.mode != 1 || root.manual-open: manual-box := VerticalLayout {
                     spacing: 10px;
                     Text {
                         text: "Адрес, на который перешёл браузер после входа";
