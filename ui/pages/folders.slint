@@ -67,16 +67,20 @@ export component FoldersPage inherits Rectangle {
         // explicit geometry: the page does not size itself from this layout (keeps `narrow` out of a binding loop with the window width)
         x: 0px; y: 0px; width: root.width; height: root.height;
         padding: T.pad-page; spacing: 4px;
-        Text { text: root.title; color: T.text; font-size: T.fs-title; font-weight: T.fw-semibold; }
+        title := Text { text: root.title; color: T.text; font-size: T.fs-title; font-weight: T.fw-semibold; }
         Text { text: root.subtitle; color: T.muted; font-size: T.fs-base; }
         Rectangle { height: 6px; }
         // narrow window: the root-files card becomes one slim row above the folder card, so nothing is squeezed to "Фа…"
-        if root.rf-visible && root.narrow: RootFilesCard {
-            height: 40px; compact: true; text: root.rf-text; checked: root.rf-enabled; enabled: !(root.busy || root.root-busy);
-            toggled(on) => { root.toggle-root-files(on); }
+        // the slot (40px + 2px) is reserved in the narrow layout whether the card shows or not
+        if root.narrow: Rectangle {
+            height: 42px;
+            RootFilesCard {
+                x: 0px; y: 0px; width: parent.width; height: 40px; compact: true; text: root.rf-text; checked: root.rf-enabled; enabled: !(root.busy || root.root-busy);
+                visible: root.rf-visible;
+                toggled(on) => { root.toggle-root-files(on); }
+            }
         }
-        if root.rf-visible && root.narrow: Rectangle { height: 2px; }
-        HorizontalLayout {
+        root-row := HorizontalLayout {
             spacing: T.gap; height: rootcl.preferred-height;
             if root.rf-visible && !root.narrow: RootFilesCard {
                 compact: false; text: root.rf-text; checked: root.rf-enabled; enabled: !(root.busy || root.root-busy);
@@ -98,7 +102,7 @@ export component FoldersPage inherits Rectangle {
             }
         }
         Rectangle { height: 6px; }
-        Rectangle {
+        list-card := Rectangle {
             vertical-stretch: 1; min-height: 140px;
             background: T.card; border-radius: T.r-card; border-width: 1px; border-color: T.line; clip: true;
             if root.notice != "": VerticalLayout {

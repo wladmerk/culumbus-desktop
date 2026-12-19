@@ -44,23 +44,19 @@ export component AccountPage inherits Rectangle {
         height: root.height;
         VerticalLayout {
             padding: T.pad-page; spacing: T.gap; alignment: start;
-            Text { text: "Аккаунт"; color: T.text; font-size: T.fs-title; font-weight: T.fw-semibold; }
-            Text { text: root.mail; color: T.muted; font-size: T.fs-base; overflow: elide; }
-            if root.notice != "": Rectangle {
-                height: nl.preferred-height;
-                border-radius: T.r-card;
-                background: T.warn.with-alpha(0.14);
-                nl := HorizontalLayout {
-                    width: parent.width;
-                    padding: 10px;
-                    Text { text: root.notice; color: T.warn; font-size: T.fs-small; wrap: word-wrap; }
-                }
+            // the warning shares the title row (one line, elided): it never adds a block that pushes the cards down
+            HorizontalLayout {
+                spacing: 12px; height: T.h-chip;
+                title := Text { text: "Аккаунт"; color: T.text; font-size: T.fs-title; font-weight: T.fw-semibold; vertical-alignment: center; horizontal-stretch: 0; }
+                Text { text: root.notice; color: T.warn; font-size: T.fs-small; font-weight: T.fw-medium; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
             }
+            mail-text := Text { text: root.mail; color: T.muted; font-size: T.fs-base; overflow: elide; }
 
-            Card {
+            status-card := Card {
                 title: "Состояние";
                 HorizontalLayout {
-                    spacing: 10px; alignment: start;
+                    // fixed height: the "Войти снова" button (28px) is taller than the pill, so the card never changes size
+                    spacing: 10px; alignment: start; height: T.h-button;
                     Pill { text: root.signed-in ? "Вошли" : "Нужен вход"; kind: root.signed-in ? 0 : 1; }
                     Text { text: "Связей: " + root.links-count; color: T.text; font-size: T.fs-base; vertical-alignment: center; }
                     if !root.signed-in: ActBtn { text: "Войти снова"; primary: true; busy: root.busy; clicked => { root.relogin(); } }
@@ -81,9 +77,10 @@ export component AccountPage inherits Rectangle {
                     ActBtn { text: "Выбрать…"; busy: root.busy; clicked => { root.pick-root(); } }
                     ActBtn { text: "Сохранить"; busy: root.busy; clicked => { root.save-root(root.root-edit); } }
                 }
-                if root.root-result != "": Text { text: root.root-result; color: T.muted; font-size: T.fs-small; wrap: word-wrap; }
+                // reserved line: the result text only fills it (one line, elided)
+                Text { height: 16px; text: root.root-result; color: T.muted; font-size: T.fs-small; overflow: elide; vertical-alignment: center; }
             }
-            Card {
+            pause-card := Card {
                 title: "Пауза";
                 hint: "Пауза останавливает синхронизацию только этого аккаунта";
                 HorizontalLayout {

@@ -114,6 +114,208 @@ mod layout_tests {
         }
     }
 
+    // ---- layout stability: a warning, note or result must never move the neighbouring elements ----
+
+    /// Geometry of the listed elements: `Page::id` plus a mask of the fields to compare (x, y, w, h).
+    fn geometry(ui: &MainWindow, spec: &[(&str, &str)]) -> Vec<String> {
+        slint::platform::update_timers_and_animations();
+        spec.iter()
+            .map(|(id, mask)| {
+                let found: Vec<_> = ElementHandle::find_by_element_id(ui, id).collect();
+                assert_eq!(found.len(), 1, "{id} must exist exactly once");
+                let (p, s) = (found[0].absolute_position(), found[0].size());
+                let f = |c: char, v: f32| if mask.contains(c) { format!("{c}={v:.1} ") } else { String::new() };
+                format!("{id}: {}{}{}{}", f('x', p.x), f('y', p.y), f('w', s.width), f('h', s.height))
+            })
+            .collect()
+    }
+
+    /// Puts the page into its calm state, measures, switches every warning on, measures again: the two must be identical.
+    fn assert_stable(ui: &MainWindow, what: &str, spec: &[(&str, &str)], calm: &dyn Fn(&MainWindow), loud: &dyn Fn(&MainWindow)) {
+        calm(ui);
+        let before = geometry(ui, spec);
+        loud(ui);
+        let after = geometry(ui, spec);
+        calm(ui);
+        let again = geometry(ui, spec);
+        assert_eq!(before, after, "{what}: switching the warnings on moved something");
+        assert_eq!(before, again, "{what}: switching the warnings off moved something");
+    }
+
+    fn page_ui(page: &str, width: f32) -> MainWindow {
+        page_ui_h(page, width, 640.0)
+    }
+
+    fn page_ui_h(page: &str, width: f32, height: f32) -> MainWindow {
+        thread_local!(static INIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+        if !INIT.with(|i| i.replace(true)) {
+            i_slint_backend_testing::init_no_event_loop();
+        }
+        let ui = MainWindow::new().unwrap();
+        ui.window().set_size(slint::LogicalSize::new(width, height));
+        ui.set_page(page.into());
+        ui.set_connected(true);
+        ui.show().unwrap();
+        ui
+    }
+
+    #[test]
+    fn status_warnings_do_not_move_the_page() {
+        for width in [1000.0, 700.0] {
+            let ui = page_ui("status", width);
+            assert_stable(
+                &ui,
+                &format!("status @{width}"),
+                &[("StatusPage::title", "xyh"), ("StatusPage::tiles", "xywh"), ("StatusPage::list-card", "xywh")],
+                &|u| {
+                    u.set_account_problem("".into());
+                    u.set_paused(false);
+                    u.set_action_kind(1);
+                    u.set_action_error("".into());
+                    u.set_guard_text("".into());
+                    u.set_st_symlinks("".into());
+                },
+                &|u| {
+                    u.set_account_problem("Нужно войти в аккаунт заново: доступ отозван".into());
+                    u.set_paused(true);
+                    u.set_action_kind(0);
+                    u.set_action_error("Синхронизация запущена".into());
+                    u.set_guard_text("Защита: 3".into());
+                    u.set_st_symlinks("Пропущено: 4 символьные ссылки".into());
+                },
+            );
+        }
+    }
+
+    #[test]
+    fn journal_warnings_do_not_move_the_page() {
+        for width in [1000.0, 700.0] {
+            let ui = page_ui("journal", width);
+            assert_stable(
+                &ui,
+                &format!("journal @{width}"),
+                &[("JournalPage::title", "xyh"), ("JournalPage::list-card", "xywh")],
+                &|u| {
+                    u.set_journal_conflict_note("".into());
+                    u.set_journal_conflicts(ModelRc::new(VecModel::from(Vec::<ConflictRow>::new())));
+                    u.set_journal_copies(ModelRc::new(VecModel::from(Vec::<CopyRow>::new())));
+                    u.set_journal_has_more(false);
+                    u.set_journal_has_new(false);
+                    u.set_journal_problems(false);
+                    u.set_guard_text("".into());
+                },
+                &|u| {
+                    u.set_journal_conflict_note("Готово: выбрана версия из облака".into());
+                    u.set_journal_conflicts(ModelRc::new(VecModel::from(vec![
+                        ConflictRow { path: "a/Plan.xlsx".into(), info: "x".into() },
+                        ConflictRow { path: "b/Notes.md".into(), info: "y".into() },
+                    ])));
+                    u.set_journal_copies(ModelRc::new(VecModel::from(vec![CopyRow { key: "k".into(), when: "1".into(), path: "r".into(), side: "облако".into(), size: "1".into(), restorable: true }])));
+                    u.set_journal_has_more(true);
+                    u.set_journal_has_new(true);
+                    u.set_journal_problems(true);
+                    u.set_guard_text("Защита: 2".into());
+                },
+            );
+        }
+    }
+
+    #[test]
+    fn account_warnings_do_not_move_the_page() {
+        let ui = page_ui("account", 1000.0);
+        ui.set_account_mail("a@example.org".into());
+        assert_stable(
+            &ui,
+            "account",
+            &[
+                ("AccountPage::title", "xyh"),
+                ("AccountPage::mail-text", "xyh"),
+                ("AccountPage::status-card", "xywh"),
+                ("AccountPage::root-card", "xywh"),
+                ("AccountPage::pause-card", "xywh"),
+            ],
+            &|u| {
+                u.set_account_notice("".into());
+                u.set_account_root_result("".into());
+                u.set_account_signed_in(true);
+                u.set_account_paused(false);
+            },
+            &|u| {
+                u.set_account_notice("Аккаунт на паузе, синхронизация остановлена".into());
+                u.set_account_root_result("Папка сохранена: /home/u/Drive".into());
+                u.set_account_signed_in(false);
+                u.set_account_paused(true);
+            },
+        );
+    }
+
+    #[test]
+    fn settings_warnings_do_not_move_the_page() {
+        // tall window: the cards at the bottom are outside a 640px viewport
+        let ui = page_ui_h("settings", 1000.0, 1800.0);
+        assert_stable(
+            &ui,
+            "settings",
+            &[
+                ("SettingsPage::title", "xyh"),
+                ("SettingsPage::update-card", "xywh"),
+                ("SettingsPage::ignore-card", "xywh"),
+                ("SettingsPage::help-row", "xyh"),
+            ],
+            &|u| {
+                u.set_s_notice("".into());
+                u.set_update_version("".into());
+                u.set_update_line("".into());
+                u.set_ign_error("".into());
+                u.set_ign_check("".into());
+            },
+            &|u| {
+                u.set_s_notice("Не удалось сохранить настройку".into());
+                u.set_update_version("0.3.7".into());
+                u.set_update_line("Доступна версия 0.3.7".into());
+                u.set_ign_error("Правило не принято".into());
+                u.set_ign_check("Путь игнорируется правилом *.log".into());
+            },
+        );
+    }
+
+    #[test]
+    fn folders_warnings_do_not_move_the_page() {
+        for width in [1000.0, 700.0] {
+            let ui = page_ui("folders", width);
+            // the root-files card changes the width of the account-folder card in the wide layout: only its y and height count
+            assert_stable(
+                &ui,
+                &format!("folders @{width}"),
+                &[("FoldersPage::title", "xyh"), ("FoldersPage::root-row", "yh"), ("FoldersPage::list-card", "xywh")],
+                &|u| {
+                    u.set_folders_rf_visible(false);
+                    u.set_folders_notice("".into());
+                },
+                &|u| {
+                    u.set_folders_rf_visible(true);
+                    u.set_folders_rf_text("Файлов: 4".into());
+                    u.set_folders_notice("Не удалось загрузить папки".into());
+                    u.set_folders_notice_retry(true);
+                },
+            );
+        }
+    }
+
+    #[test]
+    fn folders_changes_panel_only_changes_the_list_height() {
+        // The "Изменения" panel appears at the bottom after the user ticks a folder: the list gives way, nothing above it moves.
+        let ui = page_ui("folders", 1000.0);
+        let spec = [("FoldersPage::title", "xyh"), ("FoldersPage::root-row", "xyh"), ("FoldersPage::list-card", "xyw")];
+        let calm = geometry(&ui, &spec);
+        ui.set_folders_changes(ModelRc::new(VecModel::from(vec![ChangeRow { text: "Скачать: a".into(), kind: 0, path: "a".into(), can_pick: false, local: "".into(), local_short: "".into() }])));
+        ui.set_folders_result("Готово".into());
+        ui.set_folders_download("1 МБ".into());
+        ui.set_folders_space_note("Мало места".into());
+        ui.set_folders_space_kind(1);
+        assert_eq!(calm, geometry(&ui, &spec), "the changes panel moved something above itself");
+    }
+
     #[test]
     fn density_tokens_follow_the_thin_theme() {
         i_slint_backend_testing::init_no_event_loop();

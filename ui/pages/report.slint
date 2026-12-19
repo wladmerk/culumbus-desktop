@@ -86,8 +86,11 @@ export component ReportPage inherits Rectangle {
             }
         }
 
-        if root.result != "": Text { text: root.result; color: T.ok; font-size: T.fs-small; wrap: word-wrap; }
-        if root.action-error != "": Text { text: root.action-error; color: T.err; font-size: T.fs-small; wrap: word-wrap; }
+        // one reserved line for the result or the error (the error wins): the preview above never changes size
+        Text {
+            height: 16px; text: root.action-error != "" ? root.action-error : root.result; overflow: elide; vertical-alignment: center;
+            color: root.action-error != "" ? T.err : T.ok; font-size: T.fs-small;
+        }
         Text {
             text: "Внимание: страница GitHub откроется с этим текстом, а обращение, которое вы там отправите, будет опубликовано в открытом репозитории wladmerk/culumbus-cli и видно всем. Длинный текст в адрес не помещается и обрезается: проверьте его на странице GitHub перед отправкой.";
             color: T.err; font-size: T.fs-small; font-weight: T.fw-medium; wrap: word-wrap;
