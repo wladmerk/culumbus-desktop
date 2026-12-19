@@ -9,6 +9,40 @@ export component Dot inherits Rectangle {
     background: kind == 0 ? T.ok : kind == 1 ? T.accent : kind == 2 ? T.err : T.faint;
 }
 
+// Own sidebar glyphs (24x24 viewbox, 1.5px round line, drawn at 18x18): 0 stacked folders, 1 time ribbon,
+// 2 status ring, 3 three sliders, 4 person in a circle. `tone` is the line colour (accent when active, muted otherwise).
+component RailGlyph inherits Rectangle {
+    in property <int> kind;
+    in property <color> tone;
+    width: 18px; height: 18px;
+    Path {
+        width: parent.width; height: parent.height;
+        viewbox-width: 24; viewbox-height: 24;
+        stroke: root.tone; stroke-width: 1.5px; fill: transparent;
+        stroke-line-cap: round; stroke-line-join: round;
+        commands: root.kind == 0
+            ? "M3.5 11.5 Q3.5 10 5 10 H8 L9.6 11.6 H17 Q18.5 11.6 18.5 13.1 V18 Q18.5 19.5 17 19.5 H5 Q3.5 19.5 3.5 18 Z M7.2 7.2 Q7.2 5.7 8.7 5.7 H11.8 L13.4 7.3 H19 Q20.5 7.3 20.5 8.8 V14 Q20.5 15.5 19 15.5"
+            : root.kind == 1
+            ? "M5.5 8.2 V9.8 M5.5 14.2 V15.8 M10.5 6 H20 M10.5 12 H17 M10.5 18 H19"
+            : root.kind == 2
+            ? "M12 3.5 A8.5 8.5 0 1 1 3.5 12"
+            : root.kind == 3
+            ? "M4 6 H10.4 M16.6 6 H20 M4 12 H5.4 M10.6 12 H20 M4 18 H13.4 M18.6 18 H20 M10.5 6 A2.5 2.5 0 1 0 16.5 6 A2.5 2.5 0 1 0 10.5 6 Z M5.5 12 A2.5 2.5 0 1 0 10.5 12 A2.5 2.5 0 1 0 5.5 12 Z M13.5 18 A2.5 2.5 0 1 0 18.5 18 A2.5 2.5 0 1 0 13.5 18 Z"
+            : "M3 12 A9 9 0 1 0 21 12 A9 9 0 1 0 3 12 Z M9.6 10 A2.4 2.4 0 1 0 14.4 10 A2.4 2.4 0 1 0 9.6 10 Z M7 18 Q8.6 14.8 12 14.8 Q15.4 14.8 17 18";
+    }
+    // filled dots: status ring centre, timeline markers
+    Path {
+        width: parent.width; height: parent.height;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: root.tone; stroke-width: 0px;
+        commands: root.kind == 2
+            ? "M9.9 12 A2.1 2.1 0 1 0 14.1 12 A2.1 2.1 0 1 0 9.9 12 Z M4.8 6 A1.2 1.2 0 1 0 7.2 6 A1.2 1.2 0 1 0 4.8 6 Z"
+            : root.kind == 1
+            ? "M3.8 6 A1.7 1.7 0 1 0 7.2 6 A1.7 1.7 0 1 0 3.8 6 Z M3.8 12 A1.7 1.7 0 1 0 7.2 12 A1.7 1.7 0 1 0 3.8 12 Z M3.8 18 A1.7 1.7 0 1 0 7.2 18 A1.7 1.7 0 1 0 3.8 18 Z"
+            : "";
+    }
+}
+
 export component RailItem inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
@@ -22,17 +56,7 @@ export component RailItem inherits Rectangle {
             alignment: center; spacing: 3px;
             Rectangle {
                 height: 18px;
-                Path {
-                    width: 18px; height: 18px; x: (parent.width - self.width) / 2;
-                    viewbox-width: 24; viewbox-height: 24;
-                    stroke: root.selected ? T.accent-text : T.muted; stroke-width: 1.7px; fill: transparent;
-                    commands: root.kind == 0
-                        ? "M3 6.5 A1.5 1.5 0 0 1 4.5 5 H9 L11 7.5 H19.5 A1.5 1.5 0 0 1 21 9 V17.5 A1.5 1.5 0 0 1 19.5 19 H4.5 A1.5 1.5 0 0 1 3 17.5 Z"
-                        : root.kind == 1 ? "M4 5 H20 V16 H9 L4 20 Z"
-                        : root.kind == 2 ? "M3 12 H8 L10.5 6 L13.5 18 L16 12 H21"
-                        : root.kind == 4 ? "M8.5 7 A3.5 3.5 0 1 0 15.5 7 A3.5 3.5 0 1 0 8.5 7 Z M5 20 A7 7 0 0 1 19 20"
-                        : "M4 7 H20 M4 12 H20 M4 17 H20";
-                }
+                RailGlyph { x: (parent.width - self.width) / 2; kind: root.kind; tone: root.selected ? T.accent-text : T.muted; }
             }
             Text { text: root.label; font-size: T.fs-caption; font-weight: T.fw-medium; horizontal-alignment: center; color: root.selected ? T.accent-text : T.muted; }
         }
