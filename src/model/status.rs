@@ -28,6 +28,9 @@ pub struct Snap {
     pub paused: bool,
     pub version: String,
     pub connected: bool,
+    /// True once the daemon has stayed silent for `CONN_GRACE_MS` in a row (set by the poll timer via `ConnTrack`).
+    /// Until then a failed snapshot means "not known yet": no banner, no "no connection" texts.
+    pub conn_down: bool,
     pub totals: Totals,
     /// Links (all accounts) the mass-deletion guard stopped in the last pass.
     pub guards: Vec<crate::model::allow::GuardLink>,
@@ -136,9 +139,34 @@ pub fn symlinks_note(n: i64) -> String {
     format!("Пропущено: {n} {w} (не трогаем)")
 }
 
-/// Banner text for the connection state; empty when everything is fine.
-pub fn conn_banner(connected: bool) -> &'static str {
-    if connected {
+/// How long the daemon may stay silent (from the window start or from the last answer) before "no connection" is shown.
+pub const CONN_GRACE_MS: u64 = 3000;
+
+/// Tracks the run of failed snapshots; time is a parameter (milliseconds on any steady clock) so it is testable.
+pub struct ConnTrack {
+    fail_since: Option<u64>,
+}
+
+impl ConnTrack {
+    /// The window has just opened: the first attempt counts from `now_ms`.
+    pub fn new(now_ms: u64) -> Self {
+        ConnTrack { fail_since: Some(now_ms) }
+    }
+
+    /// Feeds one snapshot result; returns true when the connection counts as lost.
+    pub fn update(&mut self, connected: bool, now_ms: u64) -> bool {
+        if connected {
+            self.fail_since = None;
+            return false;
+        }
+        let since = *self.fail_since.get_or_insert(now_ms);
+        now_ms.saturating_sub(since) >= CONN_GRACE_MS
+    }
+}
+
+/// Banner text for the connection state; empty unless the connection counts as lost (see `ConnTrack`).
+pub fn conn_banner(down: bool) -> &'static str {
+    if !down {
         ""
     } else {
         "Нет связи с демоном culumbus. Запустите службу: systemctl --user start culumbus"
@@ -245,8 +273,28 @@ mod tests {
 
     #[test]
     fn banner_distinguishes_states() {
-        assert_eq!(conn_banner(true), "");
-        assert!(conn_banner(false).contains("systemctl"));
+        assert_eq!(conn_banner(false), "");
+        assert!(conn_banner(true).contains("systemctl"));
+    }
+
+    #[test]
+    fn connection_is_unknown_for_three_seconds() {
+        let mut t = ConnTrack::new(1000);
+        assert!(!t.update(false, 1000)); // first failed answer right at the start
+        assert!(!t.update(false, 2000));
+        assert!(!t.update(false, 3999));
+        assert!(t.update(false, 4000)); // 3 s of failures in a row
+        assert!(t.update(false, 9000));
+        assert!(!t.update(true, 9500)); // an answer clears it at once
+        assert!(!t.update(false, 10_000)); // a new run of failures starts its own grace period
+        assert!(!t.update(false, 12_999));
+        assert!(t.update(false, 13_000));
+    }
+
+    #[test]
+    fn slow_first_answer_never_shows_the_banner() {
+        let mut t = ConnTrack::new(0);
+        assert!(!t.update(true, 2100)); // the daemon answered after 2 s
     }
 
     #[test]

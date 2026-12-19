@@ -209,10 +209,6 @@ export component MainWindow inherits Window {
         // account strip
         AccountStrip { accounts: root.accounts; highlight-add: root.no-account && root.page != "login"; paused: root.paused; z: 10; select(i) => { root.select-account(i); } add() => { root.lg-relogin = false; root.go-login(); } }
         Rectangle { height: 1px; background: T.line; }
-        if root.conn-banner != "": Rectangle {
-            height: 28px; background: T.warn.with-alpha(0.16);
-            Text { x: 16px; width: parent.width - 32px; text: root.conn-banner; color: T.warn; font-size: T.fs-base; font-weight: T.fw-semibold; vertical-alignment: center; overflow: elide; }
-        }
         HorizontalLayout {
             // icon rail: drawn icon + caption, centred
             Rectangle {
@@ -406,6 +402,15 @@ export component MainWindow inherits Window {
                 Text { text: root.version; color: T.muted; font-size: T.fs-small; horizontal-alignment: right; vertical-alignment: center; horizontal-stretch: 1; }
             }
         }
+    }
+
+    // "No connection" strip laid over the top of the page area (not the rail), right under the account strip (48px + 1px line): never moves the layout.
+    if root.conn-banner != "": Rectangle {
+        z: 40;
+        x: 73px; y: 49px; width: root.width - 73px; height: 28px;  // right of the 72px icon rail + 1px line: navigation stays visible
+        background: T.bg;
+        Rectangle { background: T.warn.with-alpha(0.16); }
+        Text { x: 16px; width: parent.width - 32px; text: root.conn-banner; color: T.warn; font-size: T.fs-base; font-weight: T.fw-semibold; vertical-alignment: center; overflow: elide; }
     }
 
     // Result message laid over the bottom bar (never moves the layout or covers page buttons). Success on the Status page is a chip

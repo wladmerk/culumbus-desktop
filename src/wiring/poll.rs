@@ -72,7 +72,8 @@ pub(crate) fn apply(ui: &MainWindow, s: &Snap, selected: i64, shown_acc: &Cell<i
     ui.set_account_signed_in(info.map_or(true, |i| i.signed_in));
     ui.set_account_paused(info.map_or(false, |i| i.paused));
     ui.set_account_problem(SharedString::from(if bad { "Нужно войти в этот аккаунт заново" } else { "" }));
-    ui.set_connected(s.connected);
+    // an unanswered request is "not known yet", not "no connection", until the grace period is over
+    ui.set_connected(s.connected || !s.conn_down);
     // guard banner: from the last pass of every account; gone as soon as the guard no longer trips
     model::allow::set_guards(s.guards.clone());
     ui.set_guard_text(SharedString::from(model::allow::guard_chip_text(s.guards.len())));
@@ -83,7 +84,7 @@ pub(crate) fn apply(ui: &MainWindow, s: &Snap, selected: i64, shown_acc: &Cell<i
     ui.set_update_version(SharedString::from(s.update_latest.as_str()));
     ui.set_update_line(SharedString::from(model::status::update_line(&s.update_latest, &s.update_current)));
     ui.set_no_account(model::status::no_accounts(s));
-    ui.set_conn_banner(SharedString::from(model::status::conn_banner(s.connected)));
+    ui.set_conn_banner(SharedString::from(model::status::conn_banner(s.conn_down)));
     // Status tiles: totals over all links, not per account
     ui.set_st_links(SharedString::from(s.totals.links.to_string()));
     ui.set_st_items(SharedString::from(s.totals.items.to_string()));
@@ -160,12 +161,13 @@ struct Poll {
     s_inflight: bool,
     /// last settings load start; failed loads retry no more than every 5 s
     s_last: Option<std::time::Instant>,
+    conn: model::status::ConnTrack,
 }
 
 /// Starts the 250 ms poll timer. The returned timer must live until the event loop ends.
 pub(crate) fn connect(ui: &MainWindow, shared: Shared, rx: Receivers, tx: Senders, dbg: Hooks) -> slint::Timer {
     let timer = slint::Timer::default();
-    let mut poll = Poll { ui_w: ui.as_weak(), s: shared, rx, tx, dbg, ticks: 0, poll_ticks: 0, r_open: false, g_ticks: 0, g_inflight: false, s_ticks: 0, s_inflight: false, s_last: None };
+    let mut poll = Poll { ui_w: ui.as_weak(), s: shared, rx, tx, dbg, ticks: 0, poll_ticks: 0, r_open: false, g_ticks: 0, g_inflight: false, s_ticks: 0, s_inflight: false, s_last: None, conn: model::status::ConnTrack::new(now_ms()) };
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(250), move || poll.tick());
     timer
 }
@@ -178,7 +180,8 @@ impl Poll {
         }
         let Some(ui) = self.ui_w.upgrade() else { return };
         self.auto_hide_banner(&ui);
-        if let Some(s) = newest {
+        if let Some(mut s) = newest {
+            s.conn_down = self.conn.update(s.connected, now_ms());
             self.s.eff_sel.set(apply(&ui, &s, self.s.selected.get(), &self.s.shown_acc));
             *self.s.last.borrow_mut() = s;
         }
