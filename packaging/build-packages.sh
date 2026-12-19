@@ -33,6 +33,11 @@ for b in "$bin" "$ui"; do
   need="$(objdump -T "$b" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1 || true)"
   glibc="$(printf '%s\n%s\n' "$glibc" "${need:-2.35}" | sort -V | tail -1)"
 done
+# hicolor icon sizes (packaging/icons/<N>x<N>/culumbus-ui.png); no SVG: there is no vector source
+icon_sizes="16 22 24 32 48 64 128 256 512"
+for n in $icon_sizes; do
+  [ -f "$here/packaging/icons/${n}x${n}/culumbus-ui.png" ] || { echo "missing icon: packaging/icons/${n}x${n}/culumbus-ui.png" >&2; exit 1; }
+done
 summary="Two-way sync of Google Drive folders with local folders"
 desc="Culumbus keeps Google Drive folders and local folders in sync. It runs as a background daemon with a
 command line client, a desktop window and an optional system tray icon."
@@ -45,12 +50,15 @@ install -Dm755 "$ui" "$d/usr/bin/culumbus-ui"
 install -Dm644 "$here/README.md" "$d/usr/share/doc/culumbus/README.md"
 install -Dm644 "$here/packaging/culumbus.service" "$d/usr/lib/systemd/user/culumbus.service"
 install -Dm644 "$here/packaging/culumbus-ui.desktop" "$d/usr/share/applications/culumbus-ui.desktop"
-install -Dm644 "$here/packaging/culumbus-ui-512.png" "$d/usr/share/icons/hicolor/512x512/apps/culumbus-ui.png"
+for n in $icon_sizes; do
+  install -Dm644 "$here/packaging/icons/${n}x${n}/culumbus-ui.png" "$d/usr/share/icons/hicolor/${n}x${n}/apps/culumbus-ui.png"
+done
 # winit loads these through dlopen, so ldd does not see them: list them explicitly
 deb_deps="libc6 (>= $glibc), libfontconfig1, libfreetype6, libxkbcommon0, libwayland-client0 | libx11-6, libxcursor1, libxi6, libxrandr2, libxkbcommon-x11-0, libgl1, libegl1"
 mkdir -p "$d/DEBIAN"
 install -Dm755 "$here/packaging/debian/postinst" "$d/DEBIAN/postinst"
 install -Dm755 "$here/packaging/debian/prerm" "$d/DEBIAN/prerm"
+install -Dm755 "$here/packaging/debian/postrm" "$d/DEBIAN/postrm"
 size="$(du -sk "$d/usr" | cut -f1)"
 {
   echo "Package: culumbus"
@@ -75,7 +83,8 @@ cp "$bin" "$r/SOURCES/culumbus"
 cp "$ui" "$r/SOURCES/culumbus-ui"
 cp "$here/README.md" "$r/SOURCES/README.md"
 cp "$here/packaging/culumbus.service" "$r/SOURCES/culumbus.service"
-cp "$here/packaging/culumbus-ui.desktop" "$here/packaging/culumbus-ui-512.png" "$r/SOURCES/"
+cp "$here/packaging/culumbus-ui.desktop" "$r/SOURCES/"
+for n in $icon_sizes; do cp "$here/packaging/icons/${n}x${n}/culumbus-ui.png" "$r/SOURCES/culumbus-ui-${n}.png"; done
 rpm_req="Requires:       glibc >= $glibc
 Requires:       fontconfig
 Requires:       freetype
@@ -88,6 +97,15 @@ Requires:       libxkbcommon-x11
 Requires:       mesa-libGL
 Requires:       mesa-libEGL
 Obsoletes:      culumbus-ui"
+rpm_icon_install=""; rpm_icon_files=""
+for n in $icon_sizes; do
+  rpm_icon_install="${rpm_icon_install}install -Dm644 %{_sourcedir}/culumbus-ui-${n}.png %{buildroot}%{_datadir}/icons/hicolor/${n}x${n}/apps/culumbus-ui.png
+"
+  rpm_icon_files="${rpm_icon_files}%{_datadir}/icons/hicolor/${n}x${n}/apps/culumbus-ui.png
+"
+done
+cache_refresh='command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >/dev/null 2>&1 || :
+command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || :'
 cat > "$r/SPECS/culumbus.spec" <<SPEC
 Name:           culumbus
 Version:        $ver
@@ -109,10 +127,14 @@ install -Dm755 %{_sourcedir}/culumbus-ui %{buildroot}%{_bindir}/culumbus-ui
 install -Dm644 %{_sourcedir}/README.md %{buildroot}%{_docdir}/culumbus/README.md
 install -Dm644 %{_sourcedir}/culumbus.service %{buildroot}/usr/lib/systemd/user/culumbus.service
 install -Dm644 %{_sourcedir}/culumbus-ui.desktop %{buildroot}%{_datadir}/applications/culumbus-ui.desktop
-install -Dm644 %{_sourcedir}/culumbus-ui-512.png %{buildroot}%{_datadir}/icons/hicolor/512x512/apps/culumbus-ui.png
+$rpm_icon_install
 
 %post
 systemctl --global enable culumbus.service >/dev/null 2>&1 || :
+$cache_refresh
+
+%postun
+$cache_refresh
 
 %posttrans
 # Runs at the very end of the transaction (after the old package was removed): try-restarts (only if running) the user
@@ -136,8 +158,7 @@ fi
 %{_bindir}/culumbus-ui
 /usr/lib/systemd/user/culumbus.service
 %{_datadir}/applications/culumbus-ui.desktop
-%{_datadir}/icons/hicolor/512x512/apps/culumbus-ui.png
-%doc %{_docdir}/culumbus/README.md
+$rpm_icon_files%doc %{_docdir}/culumbus/README.md
 SPEC
 # the try-restart loop is written twice (deb postinst and rpm %posttrans): both must still have it
 grep -q 'try-restart culumbus.service' "$here/packaging/debian/postinst" && grep -q 'try-restart culumbus.service' "$r/SPECS/culumbus.spec" \

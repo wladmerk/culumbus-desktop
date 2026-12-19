@@ -1,5 +1,10 @@
 #!/bin/sh
 set -e
+# refresh icon and desktop-entry caches (the window icon and the app entry in the task bar); never fatal
+if [ "$1" = configure ]; then
+  if command -v gtk-update-icon-cache >/dev/null 2>&1; then gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >/dev/null 2>&1 || true; fi
+  if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true; fi
+fi
 if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
   systemctl --global enable culumbus.service >/dev/null 2>&1 || true
   # try-restart the user service for every signed-in user: restarts it only if it is already running

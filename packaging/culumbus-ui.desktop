@@ -1,9 +1,15 @@
 [Desktop Entry]
 Type=Application
 Name=Culumbus
-Comment=Google Drive sync
+Name[ru]=Culumbus
+GenericName=Google Drive sync
+GenericName[ru]=Синхронизация Google Диска
+Comment=Two-way sync of Google Drive folders
+Comment[ru]=Двусторонняя синхронизация папок Google Диска
+Keywords=Google;Drive;sync;
 Exec=culumbus-ui
 Icon=culumbus-ui
 Categories=Network;FileTransfer;
 Terminal=false
+StartupNotify=true
 StartupWMClass=culumbus-ui
