@@ -2,7 +2,6 @@
 import { T } from "../theme.slint";
 import { ListView, ScrollView } from "std-widgets.slint";
 import { Btn, Pill } from "../components.slint";
-import { GuardChip } from "../guard-banner.slint";
 import { EventRow, ConflictRow, CopyRow } from "../types.slint";
 
 export component JournalPage inherits Rectangle {
@@ -22,10 +21,7 @@ export component JournalPage inherits Rectangle {
     callback load-more();
     callback refresh();
     callback resolve(string, string);      // (path, "local" or "cloud")
-    in property <string> guard-text: "";   // "Защита: N" when the guard stopped links, else empty
-    callback allow-deletes();
     callback restore(string);              // key of the copy (not an index: the list refreshes)
-    in property <bool> narrow: false;  // narrow window: smaller header buttons so the guard marker fits in the same row
     // private: true while the "Очистить журнал?" confirmation is shown
     property <bool> confirm-clear: false;
     // private: pending choice awaiting confirmation (path + "cloud"/"local"/"both"), and key of the copy to restore
@@ -47,7 +43,6 @@ export component JournalPage inherits Rectangle {
                 text: root.conflict-note; color: T.muted; font-size: T.fs-small; vertical-alignment: center;
                 overflow: elide; horizontal-stretch: 1; min-width: 0px;
             }
-            VerticalLayout { alignment: center; GuardChip { text: root.guard-text; compact: root.narrow; allow() => { root.allow-deletes(); } } }
             VerticalLayout {
                 alignment: center;
                 Rectangle {

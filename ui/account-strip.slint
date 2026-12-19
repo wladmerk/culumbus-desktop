@@ -1,12 +1,16 @@
 // Account strip: round avatars with status dot, hover tooltip with the mail, "+" button.
 import { T } from "theme.slint";
 import { Dot } from "components.slint";
-import { Acc } from "types.slint";
+import { Acc, AlertRow } from "types.slint";
 
 export component AccountStrip inherits Rectangle {
     in property <[Acc]> accounts;
     in property <bool> paused;
     in property <bool> highlight-add; // no accounts yet: make "+" stand out
+    in property <[AlertRow]> alerts;  // current problems, most important first (see src/model/attention.rs)
+    in property <bool> narrow: false; // narrow window: the indicator slot is shorter
+    in property <bool> alerts-open: false;
+    callback alert-clicked();
     callback select(int);
     callback add();
     height: 48px; background: T.strip;
@@ -34,5 +38,30 @@ export component AccountStrip inherits Rectangle {
             TouchArea { clicked => { root.add(); } }
         }
         if root.highlight-add: Text { text: "Добавить аккаунт"; color: T.accent-text; font-size: T.fs-base; font-weight: T.fw-semibold; vertical-alignment: center; }
+    }
+
+    // Attention indicator: one reserved slot at the right end (position and size depend only on the window width, never on the alerts;
+    // the pill inside only toggles `visible`), so it can never move anything. It shows the most important alert, "+N" when there are more.
+    indicator := Rectangle {
+        x: root.width - self.width - 16px; y: 8px; width: root.narrow ? 220px : 300px; height: T.avatar;
+        pill := Rectangle {
+            visible: root.alerts.length > 0;
+            property <bool> hard: root.alerts.length > 0 && root.alerts[0].kind <= 1; // no connection / sign-in: red, the rest amber
+            border-radius: T.avatar / 2;
+            background: self.hard ? T.err.with-alpha(0.16) : T.warn.with-alpha(0.18);
+            border-width: root.alerts-open ? 1px : 0px; border-color: self.hard ? T.err : T.warn;
+            HorizontalLayout {
+                padding-left: 12px; padding-right: 12px; spacing: 6px;
+                Text {
+                    text: root.alerts.length > 0 ? root.alerts[0].text : ""; color: pill.hard ? T.err : T.text;
+                    font-size: T.fs-small; font-weight: T.fw-semibold; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: 0px;
+                }
+                if root.alerts.length > 1: Text {
+                    text: "+\{root.alerts.length - 1}"; color: pill.hard ? T.err : T.text;
+                    font-size: T.fs-small; font-weight: T.fw-semibold; vertical-alignment: center; horizontal-stretch: 0;
+                }
+            }
+            TouchArea { enabled: root.alerts.length > 0; clicked => { root.alert-clicked(); } }
+        }
     }
 }

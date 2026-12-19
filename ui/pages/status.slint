@@ -2,7 +2,6 @@
 import { T } from "../theme.slint";
 import { ListView } from "std-widgets.slint";
 import { Pill, Btn } from "../components.slint";
-import { GuardChip } from "../guard-banner.slint";
 import { LinkRow } from "../types.slint";
 
 // One summary tile: small caption above a semibold value.
@@ -31,14 +30,10 @@ export component StatusPage inherits Rectangle {
     in property <string> free-text;
     in property <bool> paused;
     in property <[LinkRow]> links;
-    in property <string> problem;    // non-empty: account needs attention
     in property <string> chip;       // non-empty: short green result chip next to the title
-    in property <string> guard-text: "";   // "Защита: N" when the guard stopped links, else empty
     in property <string> symlinks-text: "";   // quiet note about skipped symlinks, empty when none
-    in property <bool> narrow: false;  // narrow window: smaller header buttons so the guard marker fits in the same row
+    in property <bool> narrow: false;  // narrow window: shorter button label
     callback sync-now();
-    callback relogin();
-    callback allow-deletes();
 
     VerticalLayout {
         padding: T.pad-page; spacing: 4px;
@@ -57,9 +52,6 @@ export component StatusPage inherits Rectangle {
                         horizontal-stretch: 0; min-width: 0px; preferred-width: chip-pill.width; clip: true;
                         chip-pill := Pill { x: 0px; y: (parent.height - self.height) / 2; text: root.chip; kind: 0; }
                     }
-                    // narrow window: the guard marker moves up here, so the e-mail row keeps its room (the slot is reserved either way)
-                    if root.narrow: Rectangle { horizontal-stretch: 1; }
-                    if root.narrow: VerticalLayout { alignment: center; GuardChip { text: root.guard-text; compact: true; allow() => { root.allow-deletes(); } } }
                 }
                 HorizontalLayout {
                     spacing: 14px;
@@ -68,7 +60,6 @@ export component StatusPage inherits Rectangle {
                     Text { text: root.symlinks-text; color: T.muted; font-size: T.fs-base; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                 }
             }
-            if !root.narrow: VerticalLayout { alignment: center; GuardChip { text: root.guard-text; compact: false; allow() => { root.allow-deletes(); } } }
             VerticalLayout {
                 alignment: center;
                 Btn { text: root.narrow ? "Синхронизировать" : "Синхронизировать сейчас"; primary: false; opacity: root.connected ? 1.0 : 0.45; clicked => { if root.connected { root.sync-now(); } } }
@@ -83,25 +74,10 @@ export component StatusPage inherits Rectangle {
             StatTile { label: "Свободно на диске"; value: root.free-text; }
         }
         Rectangle { height: 6px; }
-        // Reserved row (always 36px): the caption on the left, the "sign in again" plate in the rest of the row when the account
-        // needs attention. The plate only toggles visibility, so it never moves the tiles or the list.
+        // Caption row of the list (fixed 36px). Warnings live in the attention indicator of the account strip, not here.
         Rectangle {
             height: 36px;
-            HorizontalLayout {
-                spacing: 12px;
-                Text { text: "Папки аккаунта"; color: T.muted; font-size: T.fs-section; font-weight: T.fw-semibold; vertical-alignment: center; horizontal-stretch: 0; }
-                Rectangle {
-                    horizontal-stretch: 1; visible: root.problem != ""; border-radius: T.r-card; background: T.err.with-alpha(0.14);
-                    HorizontalLayout {
-                        padding-left: 14px; padding-right: 5px; spacing: 10px;
-                        Text { text: root.problem; color: T.err; font-size: T.fs-base; font-weight: T.fw-semibold; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                        VerticalLayout {
-                            alignment: center;
-                            Btn { text: "Войти заново"; small: true; visible: root.problem != ""; clicked => { root.relogin(); } }
-                        }
-                    }
-                }
-            }
+            HorizontalLayout { Text { text: "Папки аккаунта"; color: T.muted; font-size: T.fs-section; font-weight: T.fw-semibold; vertical-alignment: center; horizontal-stretch: 0; } }
         }
         list-card := Rectangle {
             vertical-stretch: 1;

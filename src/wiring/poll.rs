@@ -16,7 +16,7 @@ use crate::wiring::login::{refresh_login, LoginMsg, LoginUi};
 use crate::wiring::picker::refresh_picker;
 use crate::wiring::report::{now_ms, refresh_report, ReportMsg};
 use crate::wiring::settings::{refresh_settings, spawn_settings_load, SettingsMsg};
-use crate::{model, pages, Acc, AccountRootDone, Applied, ChangeRow, ConflictRow, CopyRow, DirRow, EventRow, FileDone, FilesLoaded, LinkRow, Loaded, MainWindow, RootDone, TreeRow};
+use crate::{model, pages, Acc, AccountRootDone, AlertRow, Applied, ChangeRow, ConflictRow, CopyRow, DirRow, EventRow, FileDone, FilesLoaded, LinkRow, Loaded, MainWindow, RootDone, TreeRow};
 use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -49,7 +49,6 @@ pub(crate) fn apply(ui: &MainWindow, s: &Snap, selected: i64, shown_acc: &Cell<i
     ui.set_subtitle(SharedString::from(mail));
     ui.set_version(SharedString::from(format!("culumbus {}", s.version)));
     ui.set_paused(s.paused);
-    let bad = s.accounts.iter().find(|a| a.0 == sel).map_or(false, |a| a.3 == 2);
     let info = s.acc_info.iter().find(|i| i.id == sel);
     // The folder field follows the daemon only when the account or its saved folder changed,
     // so the 1-second poll never overwrites text the user is typing.
@@ -71,12 +70,10 @@ pub(crate) fn apply(ui: &MainWindow, s: &Snap, selected: i64, shown_acc: &Cell<i
     ui.set_account_links(info.map_or(0, |i| i.links as i32));
     ui.set_account_signed_in(info.map_or(true, |i| i.signed_in));
     ui.set_account_paused(info.map_or(false, |i| i.paused));
-    ui.set_account_problem(SharedString::from(if bad { "Нужно войти в этот аккаунт заново" } else { "" }));
     // an unanswered request is "not known yet", not "no connection", until the grace period is over
     ui.set_connected(s.connected || !s.conn_down);
     // guard banner: from the last pass of every account; gone as soon as the guard no longer trips
     model::allow::set_guards(s.guards.clone());
-    ui.set_guard_text(SharedString::from(model::allow::guard_chip_text(s.guards.len())));
     // the open dialog keeps showing its own snapshot; it is only told whether the daemon's list moved on
     let (lines, stale) = model::allow::with_dialog(|d| (d.lines(), d.stale(&s.guards)));
     ui.set_ad_list(SharedString::from(lines));
@@ -84,7 +81,9 @@ pub(crate) fn apply(ui: &MainWindow, s: &Snap, selected: i64, shown_acc: &Cell<i
     ui.set_update_version(SharedString::from(s.update_latest.as_str()));
     ui.set_update_line(SharedString::from(model::status::update_line(&s.update_latest, &s.update_current)));
     ui.set_no_account(model::status::no_accounts(s));
-    ui.set_conn_banner(SharedString::from(model::status::conn_banner(s.conn_down)));
+    // attention indicator: one list for everything that needs the user (guard, sign-in, conflicts, errors, no connection)
+    let alerts: Vec<AlertRow> = model::attention::alerts(s).into_iter().map(|a| AlertRow { kind: a.kind as i32, text: a.text.into(), detail: a.detail.into(), action: a.action.into(), acc: a.account }).collect();
+    ui.set_alerts(ModelRc::new(VecModel::from(alerts)));
     // Status tiles: totals over all links, not per account
     ui.set_st_links(SharedString::from(s.totals.links.to_string()));
     ui.set_st_items(SharedString::from(s.totals.items.to_string()));

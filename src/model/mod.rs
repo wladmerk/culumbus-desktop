@@ -6,6 +6,7 @@ pub mod fs;
 pub mod conflicts;
 pub mod plural;
 pub mod allow;
+pub mod attention;
 
 pub mod pending;
 pub mod rows;

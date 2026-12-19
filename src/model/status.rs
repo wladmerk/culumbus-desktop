@@ -36,6 +36,8 @@ pub struct Snap {
     pub guards: Vec<crate::model::allow::GuardLink>,
     /// Paths replaced by symlinks and left alone, summed over the reports of the last pass.
     pub symlinks: i64,
+    /// Conflicts waiting for the user's decision (`pending_conflicts` of `/api/status`).
+    pub pending_conflicts: i64,
     /// Version offered by GitHub when the daemon reports a newer one; empty when there is no update.
     pub update_latest: String,
     /// Version the daemon itself runs, from `update.current`; empty when unknown.
@@ -77,6 +79,7 @@ pub fn parse_status(st: &Value) -> Snap {
         let signed_in = acc.map_or(false, |x| x["signed_in"].as_bool().unwrap_or(false) && x["state"].as_str() != Some("needs_reauth"));
         s.guards.push(crate::model::allow::GuardLink { account, link: link.to_string(), mail, count: g["dels"].as_i64(), paused, signed_in });
     }
+    s.pending_conflicts = st["pending_conflicts"].as_i64().unwrap_or(0).max(0);
     s.update_latest = parse_update(&st["update"]);
     s.update_current = st["update"]["current"].as_str().unwrap_or("").trim().to_string();
     let reports = st["last_pass"]["result"]["reports"].as_array().cloned().unwrap_or_default();
@@ -161,15 +164,6 @@ impl ConnTrack {
         }
         let since = *self.fail_since.get_or_insert(now_ms);
         now_ms.saturating_sub(since) >= CONN_GRACE_MS
-    }
-}
-
-/// Banner text for the connection state; empty unless the connection counts as lost (see `ConnTrack`).
-pub fn conn_banner(down: bool) -> &'static str {
-    if !down {
-        ""
-    } else {
-        "Нет связи с демоном culumbus. Запустите службу: systemctl --user start culumbus"
     }
 }
 
@@ -269,12 +263,6 @@ mod tests {
         s.connected = false;
         assert!(!no_accounts(&s)); // no daemon is a different state
         assert!(!no_accounts(&Snap::default()));
-    }
-
-    #[test]
-    fn banner_distinguishes_states() {
-        assert_eq!(conn_banner(false), "");
-        assert!(conn_banner(true).contains("systemctl"));
     }
 
     #[test]

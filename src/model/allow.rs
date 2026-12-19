@@ -47,10 +47,6 @@ pub fn plural<'a>(n: i64, one: &'a str, few: &'a str, many: &'a str) -> &'a str 
     if (11..=14).contains(&m100) { many } else if m10 == 1 { one } else if (2..=4).contains(&m10) { few } else { many }
 }
 
-/// Text of the header marker: "Защита: N" (N links stopped by the guard), empty when none.
-pub fn guard_chip_text(n: usize) -> String {
-    if n == 0 { String::new() } else { format!("Защита: {n}") }
-}
 
 fn line_head(g: &GuardLink, multi: bool) -> String {
     let name = if g.link == "/" { "Файлы корня Drive" } else { g.link.as_str() };
@@ -206,12 +202,6 @@ mod tests {
         assert!(allow_body("", 1, None).is_err());
         assert!(allow_body("/Docs", 0, None).is_err());
         assert!(allow_body("/Docs", -1, None).is_err());
-    }
-
-    #[test]
-    fn chip_text() {
-        assert_eq!(guard_chip_text(0), "");
-        assert_eq!(guard_chip_text(2), "Защита: 2");
     }
 
     fn g(acc: i64, l: &str, c: Option<i64>) -> GuardLink {

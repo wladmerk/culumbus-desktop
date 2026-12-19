@@ -159,6 +159,46 @@ mod layout_tests {
         ui
     }
 
+    fn no_alerts() -> ModelRc<AlertRow> {
+        ModelRc::new(VecModel::from(Vec::<AlertRow>::new()))
+    }
+
+    /// Every kind of alert at once (the loudest state the indicator can be in).
+    fn all_alerts() -> ModelRc<AlertRow> {
+        let row = |kind: i32, text: &str, action: &str| AlertRow { kind, text: text.into(), detail: "Подробности в одну-две строки".into(), action: action.into(), acc: 0 };
+        ModelRc::new(VecModel::from(vec![
+            row(1, "Нужен вход: user@example.com", "Войти заново"),
+            row(2, "Защита остановила 3 связи", "Разрешить удаления…"),
+            row(3, "2 файла ждут вашего решения", "Открыть журнал"),
+            row(4, "Ошибки последнего прохода: 1 связь", "Показать ошибки"),
+        ]))
+    }
+
+    #[test]
+    fn indicator_slot_does_not_depend_on_the_alerts() {
+        // the strip, the indicator slot and everything under the strip stay put whether there are no alerts, one, or all of them with the list open
+        for width in [1000.0, 560.0] {
+            let ui = page_ui("status", width);
+            assert_stable(
+                &ui,
+                &format!("strip @{width}"),
+                &[("AccountStrip::indicator", "xywh"), ("StatusPage::title", "xyh"), ("StatusPage::tiles", "xywh")],
+                &|u| {
+                    u.set_alerts(no_alerts());
+                    u.set_alerts_open(false);
+                },
+                &|u| {
+                    u.set_alerts(all_alerts());
+                    u.set_alerts_open(true);
+                },
+            );
+            ui.set_alerts(ModelRc::new(VecModel::from(vec![AlertRow { kind: 0, text: "Нет связи с демоном".into(), detail: "".into(), action: "".into(), acc: -1 }])));
+            let one = geometry(&ui, &[("AccountStrip::indicator", "xywh")]);
+            ui.set_alerts(all_alerts());
+            assert_eq!(one, geometry(&ui, &[("AccountStrip::indicator", "xywh")]), "@{width}: the slot changed with the number of alerts");
+        }
+    }
+
     #[test]
     fn status_warnings_do_not_move_the_page() {
         for width in [1000.0, 700.0] {
@@ -168,19 +208,19 @@ mod layout_tests {
                 &format!("status @{width}"),
                 &[("StatusPage::title", "xyh"), ("StatusPage::tiles", "xywh"), ("StatusPage::list-card", "xywh")],
                 &|u| {
-                    u.set_account_problem("".into());
+                    u.set_alerts(no_alerts());
+                    u.set_alerts_open(false);
                     u.set_paused(false);
                     u.set_action_kind(1);
                     u.set_action_error("".into());
-                    u.set_guard_text("".into());
                     u.set_st_symlinks("".into());
                 },
                 &|u| {
-                    u.set_account_problem("Нужно войти в аккаунт заново: доступ отозван".into());
+                    u.set_alerts(all_alerts());
+                    u.set_alerts_open(true);
                     u.set_paused(true);
                     u.set_action_kind(0);
                     u.set_action_error("Синхронизация запущена".into());
-                    u.set_guard_text("Защита: 3".into());
                     u.set_st_symlinks("Пропущено: 4 символьные ссылки".into());
                 },
             );
@@ -202,7 +242,8 @@ mod layout_tests {
                     u.set_journal_has_more(false);
                     u.set_journal_has_new(false);
                     u.set_journal_problems(false);
-                    u.set_guard_text("".into());
+                    u.set_alerts(no_alerts());
+                    u.set_alerts_open(false);
                 },
                 &|u| {
                     u.set_journal_conflict_note("Готово: выбрана версия из облака".into());
@@ -214,7 +255,8 @@ mod layout_tests {
                     u.set_journal_has_more(true);
                     u.set_journal_has_new(true);
                     u.set_journal_problems(true);
-                    u.set_guard_text("Защита: 2".into());
+                    u.set_alerts(all_alerts());
+                    u.set_alerts_open(true);
                 },
             );
         }

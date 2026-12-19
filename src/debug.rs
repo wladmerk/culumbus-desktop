@@ -48,6 +48,10 @@ pub(crate) fn window_setup(ui: &MainWindow) {
         ui.set_action_kind(0);
         ui.set_action_error(t.into());
     }
+    // debug only: CULUMBUS_ALERTS_OPEN=1 opens the attention list (for snapshots)
+    if debug_env("CULUMBUS_ALERTS_OPEN").as_deref() == Some("1") {
+        ui.set_alerts_open(true);
+    }
     // debug only: open the replace-keys form at start (for snapshots)
     if debug_env("CULUMBUS_LOGIN_EDIT").as_deref() == Some("1") {
         ui.set_lg_editing(true);

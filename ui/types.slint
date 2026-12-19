@@ -15,3 +15,5 @@ export struct TreeRow { path: string, name: string, depth: int, has-children: bo
 export struct ChangeRow { kind: int, text: string, path: string, local: string, local-short: string, can-pick: bool }
 // One sub-folder row of the local folder picker dialog.
 export struct DirRow { name: string, path: string }
+// One line of the attention indicator; kind: 1 sign in, 2 guard, 3 conflicts, 4 errors, 0 no connection. acc: index in the account strip (kind 1), else -1.
+export struct AlertRow { kind: int, text: string, detail: string, action: string, acc: int }
