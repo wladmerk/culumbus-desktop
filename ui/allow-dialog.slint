@@ -27,7 +27,7 @@ export component AllowDialog inherits Rectangle {
         Rectangle {
             width: min(520px, root.width - 32px); height: min(body.preferred-height, root.height - 32px);
             x: (root.width - self.width) / 2; y: max(16px, (root.height - self.height) / 2);
-            background: T.card; border-radius: 14px; border-width: 1px; border-color: T.line;
+            background: T.card; border-radius: T.r-window; border-width: 1px; border-color: T.line;
             clip: true;
             TouchArea { }
             body := VerticalLayout {
@@ -50,7 +50,7 @@ export component AllowDialog inherits Rectangle {
                 if root.stale: Text { text: "Список изменился, закройте и откройте диалог заново"; color: T.warn; font-size: 13px; font-weight: 700; wrap: word-wrap; }
                 Text { text: "Чтобы продолжить, впишите слово «да»:"; color: T.muted; font-size: 13px; }
                 Rectangle {
-                    height: 36px; border-radius: 8px; border-width: 1px; border-color: T.line; background: T.bg;
+                    height: 36px; border-radius: T.r-field; border-width: 1px; border-color: T.line; background: T.bg;
                     LineEdit {
                         x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
                         text <=> root.input; placeholder-text: "да";

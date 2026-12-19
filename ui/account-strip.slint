@@ -23,7 +23,7 @@ export component AccountStrip inherits Rectangle {
             if ta.has-hover: Rectangle {
                 z: 10; y: 46px; x: 0px;
                 width: tip.preferred-width + 12px; height: tip.preferred-height + 12px;
-                background: T.text; border-radius: 8px;
+                background: T.text; border-radius: T.r-field;
                 tip := Text { x: 6px; y: 6px; text: a.mail; color: T.bg; font-size: 12px; }
             }
         }

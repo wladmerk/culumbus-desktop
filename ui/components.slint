@@ -15,7 +15,7 @@ export component RailItem inherits Rectangle {
     callback clicked();
     height: 60px;
     Rectangle {
-        width: 60px; height: 56px; x: (parent.width - self.width) / 2; y: 2px; border-radius: 12px;
+        width: 60px; height: 56px; x: (parent.width - self.width) / 2; y: 2px; border-radius: T.r-button;
         background: root.selected ? T.accent.with-alpha(0.16) : transparent;
         VerticalLayout {
             alignment: center; spacing: 3px;
@@ -69,7 +69,7 @@ export component Btn inherits Rectangle {
     in property <length> font-size: 14px;
     callback clicked();
     height: 34px;
-    border-radius: 12px;
+    border-radius: T.r-button;
     background: root.primary ? T.accent : transparent;
     border-width: root.primary ? 0px : 1px;
     border-color: T.accent;
@@ -88,7 +88,7 @@ export component Btn inherits Rectangle {
         font-weight: 800;
         horizontal-alignment: center;
         vertical-alignment: center;
-        color: root.primary ? (T.dark ? T.bg : white) : T.accent;
+        color: root.primary ? T.on-accent : T.accent;
     }
     touch := TouchArea {
         clicked => { root.clicked(); }

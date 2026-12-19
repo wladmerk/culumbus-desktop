@@ -16,7 +16,7 @@ import { FoldersPage } from "pages/folders.slint";
 import { LoginPage } from "pages/login.slint";
 import { ReportPage } from "pages/report.slint";
 
-export { Acc, LinkRow, ChangeRow, EventRow, ConflictRow, CopyRow, DirRow }
+export { T, Acc, LinkRow, ChangeRow, EventRow, ConflictRow, CopyRow, DirRow }
 
 export component MainWindow inherits Window {
     title: "Culumbus";
@@ -407,8 +407,8 @@ export component MainWindow inherits Window {
         // up to three lines at the narrowest window; it grows only into the 2px strip above the bar
         width: min(560px, root.width - 196px - 140px); height: 52px;
         x: 196px; y: root.height - 50px;
-        border-radius: 12px; background: T.card; border-width: 1px; border-color: root.action-tone;
-        Rectangle { border-radius: 12px; background: root.action-tone.with-alpha(0.14); }
+        border-radius: T.r-card; background: T.card;
+        Rectangle { border-radius: T.r-card; background: root.action-tone.with-alpha(0.14); }
         Text { x: 12px; y: 4px; width: parent.width - 52px; height: parent.height - 8px; text: root.action-error; color: root.action-tone; font-size: 12px; font-weight: 700; vertical-alignment: top; wrap: word-wrap; overflow: elide; }
         TouchArea { x: parent.width - 36px; width: 36px; clicked => { root.action-error = ""; } Text { text: "✕"; color: root.action-tone; horizontal-alignment: center; vertical-alignment: center; } }
     }

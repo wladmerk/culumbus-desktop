@@ -7,6 +7,7 @@ use std::sync::{atomic::AtomicU32, Arc};
 use wiring::startup::Instance;
 use model::tree::Children;
 
+mod accent;
 mod api;
 mod debug;
 mod model;
@@ -39,6 +40,7 @@ fn main() {
     let ui = MainWindow::new().expect("window");
     wiring::startup::serve_raise(&ui, listener);
     debug::window_setup(&ui);
+    accent::spawn(&ui);
     let _timers = wiring::startup::wire(&ui, &api, &action_ticks);
     let _snap_timer = debug::snapshot_timer(&ui);
     ui.run().expect("run");

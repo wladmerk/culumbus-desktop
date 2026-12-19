@@ -54,7 +54,7 @@ export component FoldersPage inherits Rectangle {
         HorizontalLayout {
             spacing: 10px; height: rootcl.preferred-height;
             if root.rf-visible: Rectangle {
-                background: T.card; border-radius: 14px; border-width: 1px; border-color: T.line;
+                background: T.card; border-radius: T.r-card; border-width: 1px; border-color: T.line;
                 HorizontalLayout {
                     padding: 14px; spacing: 12px;
                     VerticalLayout {
@@ -88,14 +88,14 @@ export component FoldersPage inherits Rectangle {
             }
             Rectangle {
                 horizontal-stretch: 1;
-                background: T.card; border-radius: 14px; border-width: 1px; border-color: T.line;
+                background: T.card; border-radius: T.r-card; border-width: 1px; border-color: T.line;
                 rootcl := HorizontalLayout {
                     padding: 14px; spacing: 12px;
                     VerticalLayout {
                         alignment: center; spacing: 8px; horizontal-stretch: 1;
                         Text { text: "Папка аккаунта на компьютере"; color: T.text; font-size: 14px; font-weight: 700; overflow: elide; }
                         Rectangle {
-                            height: 36px; border-radius: 8px; border-width: 1px; border-color: T.line; background: T.bg;
+                            height: 36px; border-radius: T.r-field; border-width: 1px; border-color: T.line; background: T.bg;
                             LineEdit { x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px; enabled: !(root.busy || root.root-busy); text <=> root.root-edit; placeholder-text: "/home/…"; accepted => { root.save-root(self.text); } }
                         }
                     }
@@ -107,7 +107,7 @@ export component FoldersPage inherits Rectangle {
         Rectangle { height: 8px; }
         Rectangle {
             vertical-stretch: 1; min-height: 140px;
-            background: T.card; border-radius: 14px; border-width: 1px; border-color: T.line; clip: true;
+            background: T.card; border-radius: T.r-card; border-width: 1px; border-color: T.line; clip: true;
             if root.notice != "": VerticalLayout {
                 alignment: center; spacing: 10px; padding-left: 24px; padding-right: 24px;
                 Text { text: root.notice; color: root.notice-retry ? T.err : T.muted; horizontal-alignment: center; wrap: word-wrap; }
@@ -175,7 +175,7 @@ export component FoldersPage inherits Rectangle {
         }
         if root.changes.length > 0 || root.result-text != "": Rectangle {
             vertical-stretch: 0;
-            background: T.card; border-radius: 14px; border-width: 1px; border-color: T.line;
+            background: T.card; border-radius: T.r-card; border-width: 1px; border-color: T.line;
             VerticalLayout {
                 padding: 14px; spacing: 8px;
                 Text { text: "Изменения" + (root.changes.length > 0 ? " (" + root.changes.length + ")" : ""); color: T.text; font-size: 14px; font-weight: 700; }
@@ -213,7 +213,7 @@ export component FoldersPage inherits Rectangle {
                 if root.download-text != "": Text { text: "Будет скачано: " + root.download-text; color: T.text; font-size: 13px; }
                 if root.space-note != "": Rectangle {
                     background: root.space-kind == 2 ? T.err.with-alpha(0.14) : T.warn.with-alpha(0.14);
-                    border-radius: 8px;
+                    border-radius: T.r-field;
                     height: note.preferred-height + 16px;
                     note := Text {
                         x: 8px; width: parent.width - 16px; y: 8px;

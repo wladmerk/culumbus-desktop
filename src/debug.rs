@@ -1,6 +1,6 @@
 //! Debug-only environment hooks (all work only with `CULUMBUS_DEBUG=1`): window setup for snapshots,
 //! the snapshot timer and the state of the button-pressing hooks used by the poll timer.
-use crate::{pages, MainWindow};
+use crate::{pages, MainWindow, T};
 use slint::{ComponentHandle, SharedString};
 use std::{cell::Cell, time::Duration};
 
@@ -20,6 +20,12 @@ pub(crate) fn debug_env(name: &str) -> Option<String> {
 
 /// Debug-only window setup read right after the window is created.
 pub(crate) fn window_setup(ui: &MainWindow) {
+    // CULUMBUS_SCHEME=dark|light forces the colour scheme (for snapshots without a portal); CULUMBUS_ACCENT is read in accent.rs
+    match debug_env("CULUMBUS_SCHEME").as_deref() {
+        Some("light") => ui.global::<T>().set_scheme_override(1),
+        Some("dark") => ui.global::<T>().set_scheme_override(2),
+        _ => {}
+    }
     // debug only: CULUMBUS_RELOGIN=1 opens the login page in "sign in again" mode (for snapshots)
     if debug_env("CULUMBUS_RELOGIN").as_deref() == Some("1") {
         ui.set_lg_relogin(true);

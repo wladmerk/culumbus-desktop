@@ -16,7 +16,7 @@ component Toggle inherits Rectangle {
             width: 40px; height: 22px; y: (parent.height - self.height) / 2; border-radius: 11px;
             background: root.checked ? T.accent : T.line;
             Rectangle {
-                width: 16px; height: 16px; border-radius: 8px; y: 3px;
+                width: 16px; height: 16px; border-radius: T.r-field; y: 3px;
                 x: root.checked ? parent.width - self.width - 3px : 3px;
                 background: T.card;
             }
@@ -80,7 +80,7 @@ export component ReportPage inherits Rectangle {
             vertical-stretch: 1;
             min-height: 120px;
             background: T.card;
-            border-radius: 14px;
+            border-radius: T.r-card;
             border-width: 1px;
             border-color: T.line;
             if root.error != "": VerticalLayout {

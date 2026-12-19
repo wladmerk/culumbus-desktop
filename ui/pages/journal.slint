@@ -44,7 +44,7 @@ export component JournalPage inherits Rectangle {
             }
             VerticalLayout { alignment: center; GuardChip { text: root.guard-text; compact: root.narrow; allow() => { root.allow-deletes(); } } }
             Rectangle {
-                width: root.narrow ? 120px : 150px; height: 34px; border-radius: 12px; border-width: 1px;
+                width: root.narrow ? 120px : 150px; height: 34px; border-radius: T.r-button; border-width: 1px;
                 border-color: root.problems-only ? T.accent : T.line;
                 background: root.problems-only ? T.accent.with-alpha(0.16) : transparent;
                 Text {
@@ -64,7 +64,7 @@ export component JournalPage inherits Rectangle {
         }
         // note under the header (plain text on a soft plate)
         if root.conflict-note != "": Rectangle {
-            background: T.soft; border-radius: 12px;
+            background: T.soft; border-radius: T.r-card;
             height: note-text.preferred-height + 16px;
             note-text := Text {
                 x: 12px; y: 8px; width: parent.width - 24px;
@@ -73,7 +73,7 @@ export component JournalPage inherits Rectangle {
         }
         // pending conflicts: own natural height, one row per file with two choice buttons
         if root.conflicts.length > 0: Rectangle {
-            background: T.warn.with-alpha(0.10); border-radius: 14px;
+            background: T.warn.with-alpha(0.10); border-radius: T.r-card;
             height: min(conflicts-box.preferred-height, root.win-h * 0.24);
             clip: true;
             ScrollView {
@@ -116,7 +116,7 @@ export component JournalPage inherits Rectangle {
         // list card: takes the free height, never smaller than 100px
         Rectangle {
             vertical-stretch: 1; min-height: 160px;
-            background: T.card; border-radius: 14px; border-width: 1px; border-color: T.line; clip: true;
+            background: T.card; border-radius: T.r-card; border-width: 1px; border-color: T.line; clip: true;
             if root.notice != "": Text {
                 text: root.notice; color: T.muted; horizontal-alignment: center; vertical-alignment: center;
             }
@@ -161,7 +161,7 @@ export component JournalPage inherits Rectangle {
             }
             Rectangle {
                 height: min(40px * root.copies.length, max(root.win-h * 0.12, 44px));
-                background: T.card; border-radius: 14px; border-width: 1px; border-color: T.line; clip: true;
+                background: T.card; border-radius: T.r-card; border-width: 1px; border-color: T.line; clip: true;
                 ListView {
                     width: parent.width; height: parent.height;
                     for c in root.copies: HorizontalLayout {

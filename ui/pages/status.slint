@@ -11,7 +11,7 @@ component StatTile inherits Rectangle {
     in property <string> label;
     in property <string> value;
     height: 84px;
-    border-radius: 14px;
+    border-radius: T.r-card;
     background: T.card;
     border-width: 1px;
     border-color: T.line;
@@ -73,7 +73,7 @@ export component StatusPage inherits Rectangle {
         }
         Rectangle { height: 8px; }
         if root.problem != "": Rectangle {
-            height: 44px; border-radius: 12px; background: T.err.with-alpha(0.14);
+            height: 44px; border-radius: T.r-card; background: T.err.with-alpha(0.14);
             HorizontalLayout {
                 padding-left: 14px; padding-right: 10px; spacing: 10px;
                 Text { text: root.problem; color: T.err; font-size: 14px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
@@ -95,7 +95,7 @@ export component StatusPage inherits Rectangle {
         Text { text: "Папки аккаунта"; color: T.muted; font-size: 14px; font-weight: 700; }
         Rectangle {
             vertical-stretch: 1;
-            background: T.card; border-radius: 14px; border-width: 1px; border-color: T.line; clip: true;
+            background: T.card; border-radius: T.r-card; border-width: 1px; border-color: T.line; clip: true;
             if root.links.length == 0: Text {
                 text: root.connected ? "Папок пока нет" : "Нет данных: нет связи с демоном"; color: T.muted; horizontal-alignment: center; vertical-alignment: center;
             }

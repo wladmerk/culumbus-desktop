@@ -9,7 +9,7 @@ component Card inherits Rectangle {
     in property <string> hint: "";
     height: cl.preferred-height;
     background: T.card;
-    border-radius: 14px;
+    border-radius: T.r-card;
     border-width: 1px;
     border-color: T.line;
     cl := VerticalLayout {
@@ -68,7 +68,7 @@ export component AccountPage inherits Rectangle {
             Text { text: root.mail; color: T.muted; font-size: 14px; overflow: elide; }
             if root.notice != "": Rectangle {
                 height: nl.preferred-height;
-                border-radius: 12px;
+                border-radius: T.r-card;
                 background: T.warn.with-alpha(0.14);
                 nl := HorizontalLayout {
                     width: parent.width;
@@ -92,7 +92,7 @@ export component AccountPage inherits Rectangle {
                 HorizontalLayout {
                     spacing: 10px;
                     Rectangle {
-                        horizontal-stretch: 1; height: 36px; border-radius: 8px; border-width: 1px; border-color: T.line; background: T.bg;
+                        horizontal-stretch: 1; height: 36px; border-radius: T.r-field; border-width: 1px; border-color: T.line; background: T.bg;
                         LineEdit {
                             x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
                             enabled: !root.busy;
