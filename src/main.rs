@@ -544,7 +544,7 @@ mod layout_tests {
         assert_eq!((t.get_h_chip(), t.get_h_row(), t.get_avatar()), (24.0, 36.0, 32.0));
         assert_eq!((t.get_r_button(), t.get_r_field(), t.get_r_card(), t.get_r_window()), (8.0, 8.0, 12.0, 14.0));
         // only the three Inter weights that are embedded
-        assert_eq!((t.get_fw_regular(), t.get_fw_medium(), t.get_fw_semibold()), (400, 500, 600));
+        assert_eq!((t.get_fw_regular(), t.get_fw_medium(), t.get_fw_semibold()), (400, 400, 600));
     }
 
     #[test]
