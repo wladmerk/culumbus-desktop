@@ -1,6 +1,10 @@
 // Trial window "Status": account strip on top, icon rail, link list, bottom bar with pause.
 // Palette follows the web UI (lavender/indigo) and switches with the system colour scheme.
 import { ListView } from "std-widgets.slint";
+// Inter is embedded in the binary (SIL OFL 1.1, see fonts/OFL.txt).
+import "fonts/Inter-Regular.ttf";
+import "fonts/Inter-Medium.ttf";
+import "fonts/Inter-SemiBold.ttf";
 import { T } from "theme.slint";
 import { RailItem, NoAccount } from "components.slint";
 import { Acc, LinkRow, TreeRow, ChangeRow, EventRow, ConflictRow, CopyRow, DirRow } from "types.slint";
@@ -23,6 +27,7 @@ export component MainWindow inherits Window {
     preferred-width: 1000px; preferred-height: 640px;
     min-width: 560px; min-height: 380px;
     background: T.bg;
+    default-font-family: "Inter";
 
     in-out property <string> page: "folders";
     in property <[Acc]> accounts;

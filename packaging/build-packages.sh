@@ -48,6 +48,8 @@ d="$work/deb"
 install -Dm755 "$bin" "$d/usr/bin/culumbus"
 install -Dm755 "$ui" "$d/usr/bin/culumbus-ui"
 install -Dm644 "$here/README.md" "$d/usr/share/doc/culumbus/README.md"
+# the window embeds the Inter font (SIL OFL 1.1): ship its licence text
+install -Dm644 "$here/ui/fonts/OFL.txt" "$d/usr/share/doc/culumbus/OFL-Inter.txt"
 install -Dm644 "$here/packaging/culumbus.service" "$d/usr/lib/systemd/user/culumbus.service"
 install -Dm644 "$here/packaging/culumbus-ui.desktop" "$d/usr/share/applications/culumbus-ui.desktop"
 for n in $icon_sizes; do
@@ -82,6 +84,7 @@ r="$work/rpm"; mkdir -p "$r"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 cp "$bin" "$r/SOURCES/culumbus"
 cp "$ui" "$r/SOURCES/culumbus-ui"
 cp "$here/README.md" "$r/SOURCES/README.md"
+cp "$here/ui/fonts/OFL.txt" "$r/SOURCES/OFL-Inter.txt"
 cp "$here/packaging/culumbus.service" "$r/SOURCES/culumbus.service"
 cp "$here/packaging/culumbus-ui.desktop" "$r/SOURCES/"
 for n in $icon_sizes; do cp "$here/packaging/icons/${n}x${n}/culumbus-ui.png" "$r/SOURCES/culumbus-ui-${n}.png"; done
@@ -111,7 +114,7 @@ Name:           culumbus
 Version:        $ver
 Release:        1
 Summary:        $summary
-License:        Proprietary
+License:        GPL-3.0-only
 URL:            $homepage
 AutoReqProv:    no
 $rpm_req
@@ -125,6 +128,7 @@ $desc
 install -Dm755 %{_sourcedir}/culumbus %{buildroot}%{_bindir}/culumbus
 install -Dm755 %{_sourcedir}/culumbus-ui %{buildroot}%{_bindir}/culumbus-ui
 install -Dm644 %{_sourcedir}/README.md %{buildroot}%{_docdir}/culumbus/README.md
+install -Dm644 %{_sourcedir}/OFL-Inter.txt %{buildroot}%{_docdir}/culumbus/OFL-Inter.txt
 install -Dm644 %{_sourcedir}/culumbus.service %{buildroot}/usr/lib/systemd/user/culumbus.service
 install -Dm644 %{_sourcedir}/culumbus-ui.desktop %{buildroot}%{_datadir}/applications/culumbus-ui.desktop
 $rpm_icon_install
@@ -159,6 +163,7 @@ fi
 /usr/lib/systemd/user/culumbus.service
 %{_datadir}/applications/culumbus-ui.desktop
 $rpm_icon_files%doc %{_docdir}/culumbus/README.md
+%doc %{_docdir}/culumbus/OFL-Inter.txt
 SPEC
 # the try-restart loop is written twice (deb postinst and rpm %posttrans): both must still have it
 grep -q 'try-restart culumbus.service' "$here/packaging/debian/postinst" && grep -q 'try-restart culumbus.service' "$r/SPECS/culumbus.spec" \

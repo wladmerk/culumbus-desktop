@@ -120,6 +120,7 @@ export component SettingsPage inherits Rectangle {
                         text: "секунд между проверками (5–3600)";
                         color: T.muted; font-size: 13px;
                         vertical-alignment: center;
+                        wrap: word-wrap; // Inter is wider than the old font: shrink instead of pushing the button out at 560 px
                     }
                     Btn { text: "Сохранить"; primary: false; clicked => { root.set-poll(poll.text); } }
                 }

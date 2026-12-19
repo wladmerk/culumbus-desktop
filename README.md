@@ -4,6 +4,8 @@
 
 Демон и консольная программа `culumbus` живут в репозитории [culumbus-cli](https://github.com/wladmerk/culumbus-cli). Пакеты этого репозитория содержат и демон, и окно.
 
+Шрифт окна Inter встроен в программу (лицензия SIL OFL 1.1, текст в `ui/fonts/OFL.txt` и в пакетах как `/usr/share/doc/culumbus/OFL-Inter.txt`).
+
 ## Установка
 
 Готовые пакеты лежат в разделе Releases. Пакет `culumbus` ставит демон, консольную программу, пользовательскую службу и окно `culumbus-ui`.

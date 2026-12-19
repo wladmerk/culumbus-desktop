@@ -43,6 +43,10 @@ fn main() {
     accent::spawn(&ui);
     let _timers = wiring::startup::wire(&ui, &api, &action_ticks);
     let _snap_timer = debug::snapshot_timer(&ui);
+    // Snapshot runs only look at the daemon: they must not change its settings.
+    if debug::debug_env("CULUMBUS_SNAPSHOT").is_none() {
+        wiring::tray_first::spawn(&api);
+    }
     ui.run().expect("run");
 }
 

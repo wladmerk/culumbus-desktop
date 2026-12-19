@@ -13,6 +13,9 @@ pub struct Settings {
     pub root: String,
     pub ignore_defaults: String,
     pub tray: String,
+    /// True only when the daemon says the `tray` key was never set explicitly (`"set": false`).
+    /// An older daemon without the field counts as "set", so nothing is forced on it.
+    pub tray_unset: bool,
     pub tray_style: String,
     /// "on"/"off"; empty (older daemon or unknown) counts as on.
     pub update_check: String,
@@ -30,6 +33,16 @@ fn value_of(v: &Value, key: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Reads `settings.<key>.set`; a missing field (older daemon) counts as set.
+fn is_set(v: &Value, key: &str) -> bool {
+    v.get("settings").and_then(|s| s.get(key)).and_then(|e| e.get("set")).and_then(Value::as_bool).unwrap_or(true)
+}
+
+/// First-run rule for the tray icon: switch it on once, only when the user never chose and we did not try yet.
+pub fn should_enable_tray(s: &Settings, already_tried: bool) -> bool {
+    !already_tried && s.tray_unset
+}
+
 /// Parses the JSON answer of `GET /api/settings`.
 pub fn parse_settings(v: &Value) -> Settings {
     Settings {
@@ -40,6 +53,7 @@ pub fn parse_settings(v: &Value) -> Settings {
         root: value_of(v, "root"),
         ignore_defaults: value_of(v, "ignore-defaults"),
         tray: value_of(v, "tray"),
+        tray_unset: !is_set(v, "tray"),
         tray_style: value_of(v, "tray-style"),
         update_check: value_of(v, "update-check"),
         lang: value_of(v, "lang"),
@@ -90,6 +104,26 @@ mod tests {
         assert_eq!(s.lang, "de");
         assert_eq!(s.root, "");
         assert_eq!(s.theme, "");
+    }
+
+    #[test]
+    fn tray_set_field_is_parsed() {
+        let unset = json!({"settings": {"tray": {"value": "off", "set": false}}});
+        let set = json!({"settings": {"tray": {"value": "off", "set": true}}});
+        let old = json!({"settings": {"tray": {"value": "off"}}});
+        assert!(parse_settings(&unset).tray_unset);
+        assert!(!parse_settings(&set).tray_unset);
+        assert!(!parse_settings(&old).tray_unset, "no field = old daemon = do nothing");
+        assert!(!parse_settings(&json!({})).tray_unset);
+        assert!(!parse_settings(&json!({"settings": {"tray": {"value": "off", "set": "no"}}})).tray_unset);
+    }
+
+    #[test]
+    fn tray_first_run_decision() {
+        let unset = Settings { tray_unset: true, ..Settings::default() };
+        assert!(should_enable_tray(&unset, false));
+        assert!(!should_enable_tray(&unset, true), "never twice");
+        assert!(!should_enable_tray(&Settings::default(), false), "explicitly set: leave alone");
     }
 
     #[test]
