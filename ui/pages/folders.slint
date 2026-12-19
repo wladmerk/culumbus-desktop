@@ -1,7 +1,7 @@
 // Folders page: drive tree with checkboxes, expand arrows and a state chip per folder.
 import { T } from "../theme.slint";
 import { ListView } from "std-widgets.slint";
-import { Pill, Btn, LinkBtn, Toggle, FieldEdit } from "../components.slint";
+import { Pill, Btn, LinkBtn, Toggle, FieldEdit, FolderIcon } from "../components.slint";
 import { TreeRow, ChangeRow } from "../types.slint";
 
 // "Файлы из корня Drive": caption, count line and a data-bound switch (it shows `checked` only, flips after the daemon answered).
@@ -166,6 +166,11 @@ export component FoldersPage inherits Rectangle {
                                 Text { visible: r.checked; text: "✓"; color: T.on-accent; font-size: 11px; font-weight: T.fw-semibold; horizontal-alignment: center; vertical-alignment: center; }
                                 if !r.disabled: TouchArea { clicked => { if (r.kind == 1) { root.toggle-file(r.path, !r.checked); } else { root.toggle-check(r.path); } } }
                             }
+                        }
+                        // icon slot: folders only; file rows keep the empty slot so names stay aligned
+                        Rectangle {
+                            width: 18px;
+                            if r.kind == 0: FolderIcon { width: 18px; height: 14px; dim: r.disabled; y: (parent.height - self.height) / 2; }
                         }
                         Text {
                             text: r.name; color: T.text; font-size: T.fs-base; font-weight: (r.checked && r.kind == 0) ? T.fw-medium : T.fw-regular;

@@ -1,7 +1,7 @@
 // Status page: title, account e-mail, and a row of summary tiles.
 import { T } from "../theme.slint";
 import { ListView } from "std-widgets.slint";
-import { Pill, Btn } from "../components.slint";
+import { Pill, Btn, FolderIcon } from "../components.slint";
 import { LinkRow } from "../types.slint";
 
 // One summary tile: small caption above a semibold value.
@@ -92,8 +92,8 @@ export component StatusPage inherits Rectangle {
                     HorizontalLayout {
                         padding-left: 12px; padding-right: 12px; spacing: 10px;
                         Rectangle {
-                            width: 16px;
-                            Rectangle { width: 16px; height: 12px; border-radius: 3px; background: r.kind == 2 ? T.err : T.accent; }
+                            width: 20px;
+                            FolderIcon { warn: r.kind == 2; y: (parent.height - self.height) / 2; }
                         }
                         Text { text: r.name; color: T.text; font-size: T.fs-base; font-weight: T.fw-medium; vertical-alignment: center; overflow: elide; min-width: 120px; horizontal-stretch: 0; }
                         Text { text: r.path; color: T.muted; font-size: T.fs-small; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
