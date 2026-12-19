@@ -188,7 +188,7 @@ export component Card inherits Rectangle {
         padding: T.pad-card;
         spacing: 8px;
         alignment: start;
-        Text { text: root.title; color: T.text; font-size: T.fs-base; font-weight: T.fw-semibold; }
+        Text { text: root.title; color: T.text; font-size: T.fs-section; font-weight: T.fw-semibold; }
         if root.hint != "": Text { text: root.hint; color: T.muted; font-size: T.fs-small; wrap: word-wrap; }
         @children
     }
