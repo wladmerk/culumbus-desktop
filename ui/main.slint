@@ -158,6 +158,7 @@ export component MainWindow inherits Window {
     in-out property <bool> ad-open: false;
     in property <string> guard-text;    // "Защита: N", empty when nothing is stopped (marker in the header of Состояние and Журнал)
     in property <string> update-version;   // version offered by GitHub, empty when up to date
+    in property <string> update-line;      // status line of the "Обновления" card in Настройки
     callback update-now();
     in property <string> ad-list;       // one line per stopped link, for the dialog
     in-out property <string> ad-input;
@@ -242,8 +243,6 @@ export component MainWindow inherits Window {
                 problem: root.account-problem;
                 chip: (root.action-kind == 0 && root.page == "status") ? root.action-error : "";
                 guard-text: root.guard-text; narrow: root.width < 760px;
-                update-version: root.update-version;
-                update() => { root.update-now(); }
                 allow-deletes() => { root.allow-deletes-open(); }
                 sync-now() => { root.sync-now(); }
                 relogin() => { root.lg-relogin = true; root.go-login(); }
@@ -276,6 +275,9 @@ export component MainWindow inherits Window {
                 tray-on: root.s-tray;
                 autostart-on: root.s-autostart;
                 update-check-on: root.s-update-check;
+                update-version: root.update-version;
+                update-line: root.update-line;
+                update() => { root.update-now(); }
                 notice: root.s-notice;
                 set-conflict(i) => { root.settings-set-conflict(i); }
                 set-poll(t) => { root.settings-set-poll(t); }

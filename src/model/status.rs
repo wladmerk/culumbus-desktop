@@ -35,6 +35,8 @@ pub struct Snap {
     pub symlinks: i64,
     /// Version offered by GitHub when the daemon reports a newer one; empty when there is no update.
     pub update_latest: String,
+    /// Version the daemon itself runs, from `update.current`; empty when unknown.
+    pub update_current: String,
 }
 
 /// Formats a byte count with binary units (B, KB, MB, GB, TB); negative counts count as zero.
@@ -73,6 +75,7 @@ pub fn parse_status(st: &Value) -> Snap {
         s.guards.push(crate::model::allow::GuardLink { account, link: link.to_string(), mail, count: g["dels"].as_i64(), paused, signed_in });
     }
     s.update_latest = parse_update(&st["update"]);
+    s.update_current = st["update"]["current"].as_str().unwrap_or("").trim().to_string();
     let reports = st["last_pass"]["result"]["reports"].as_array().cloned().unwrap_or_default();
     s.symlinks = reports.iter().map(|r| r["symlinks"].as_i64().unwrap_or(0).max(0)).sum();
     for a in st["accounts"].as_array().cloned().unwrap_or_default() {
@@ -111,6 +114,17 @@ pub fn parse_update(u: &Value) -> String {
         return String::new();
     }
     u["latest"].as_str().unwrap_or("").trim().to_string()
+}
+
+/// Status line of the "Обновления" card: the offered version, else a quiet "no news" note.
+pub fn update_line(latest: &str, current: &str) -> String {
+    if !latest.is_empty() {
+        format!("Доступна версия {latest}")
+    } else if !current.is_empty() {
+        format!("Установлена версия {current}. Новых версий нет.")
+    } else {
+        "Новых версий нет.".to_string()
+    }
 }
 
 /// Quiet note about paths replaced by symlinks; empty when there are none.
@@ -186,6 +200,17 @@ mod tests {
         assert_eq!(super::parse_status(&json!({"update": full})).update_latest, "0.3.7");
         assert_eq!(super::parse_status(&json!({"version":"1"})).update_latest, "");
         assert_eq!(super::parse_status(&json!({"update": null})).update_latest, "");
+        assert_eq!(super::parse_status(&json!({"update": full})).update_current, "0.3.6~dev14");
+        assert_eq!(super::parse_status(&json!({"update": null})).update_current, "");
+        assert_eq!(super::parse_status(&json!({"version":"1"})).update_current, "");
+    }
+
+    #[test]
+    fn update_line_variants() {
+        use super::update_line;
+        assert_eq!(update_line("0.3.7", "0.3.6"), "Доступна версия 0.3.7");
+        assert_eq!(update_line("", "0.3.6"), "Установлена версия 0.3.6. Новых версий нет.");
+        assert_eq!(update_line("", ""), "Новых версий нет.");
     }
 
     use super::*;

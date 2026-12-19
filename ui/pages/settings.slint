@@ -41,6 +41,9 @@ export component SettingsPage inherits Rectangle {
     callback set-tray(bool);
     callback set-autostart(bool);
     callback set-update-check(bool);
+    in property <string> update-version: "";   // version offered by GitHub, empty when up to date
+    in property <string> update-line: "";
+    callback update();
     callback open-help();
     callback open-report();
     // Ignore rules card
@@ -141,6 +144,23 @@ export component SettingsPage inherits Rectangle {
                     text: "Проверять обновления на GitHub";
                     checked: root.update-check-on;
                     toggled(on) => { root.set-update-check(on); }
+                }
+                // fixed-height status row: the button only toggles visible, so the card never changes size
+                Rectangle {
+                    height: T.h-button;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text {
+                            text: (root.update-version == "" && !root.update-check-on) ? "Проверка выключена." : root.update-line;
+                            color: root.update-version != "" ? T.text : T.muted; font-size: root.update-version != "" ? T.fs-base : T.fs-small;
+                            font-weight: root.update-version != "" ? T.fw-semibold : T.fw-regular;
+                            vertical-alignment: center; overflow: elide; horizontal-stretch: 1;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Btn { text: "Обновить"; small: true; visible: root.update-version != ""; clicked => { root.update(); } }
+                        }
+                    }
                 }
             }
 
