@@ -93,7 +93,7 @@ export component Btn inherits Rectangle {
     in property <string> text;
     in property <bool> primary: true;
     in property <bool> small: false;
-    in property <length> font-size: root.small ? T.fs-small : T.fs-base;
+    in property <length> font-size: T.fs-small;
     callback clicked();
     height: root.small ? T.h-button-small : T.h-button;
     border-radius: T.r-button;
@@ -111,7 +111,7 @@ export component Btn inherits Rectangle {
         height: parent.height;
         text: root.text;
         font-size: root.font-size;
-        font-weight: root.primary ? T.fw-semibold : T.fw-medium;
+        font-weight: T.fw-semibold;
         horizontal-alignment: center;
         vertical-alignment: center;
         color: root.primary ? T.on-accent : T.accent-text;
