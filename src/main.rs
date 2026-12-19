@@ -32,12 +32,16 @@ type Applied = (i64, Vec<String>, Vec<String>);
 slint::include_modules!();
 
 fn main() {
-    // Window id for Wayland/X11, matches StartupWMClass=culumbus-ui in the desktop entry.
-    let _ = slint::set_xdg_app_id("culumbus-ui");
     let Instance::Run(listener) = wiring::startup::claim_instance() else { return };
     let api = Arc::new(Api::new());
     let action_ticks = Arc::new(AtomicU32::new(0)); // auto-hide countdown of an ok banner
     let ui = MainWindow::new().expect("window");
+    // Window id for Wayland/X11, matches StartupWMClass=culumbus-ui in the desktop entry. Slint accepts it only once its
+    // context exists (i.e. after the first window is created) and before the window is shown: calling it earlier fails silently
+    // and the dock shows "unknown application".
+    if let Err(e) = slint::set_xdg_app_id("culumbus-ui") {
+        eprintln!("culumbus-ui: cannot set the window id: {e}");
+    }
     wiring::startup::serve_raise(&ui, listener);
     debug::window_setup(&ui);
     accent::spawn(&ui);
