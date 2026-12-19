@@ -538,8 +538,8 @@ mod layout_tests {
         i_slint_backend_testing::init_no_event_loop();
         let ui = MainWindow::new().unwrap();
         let t = ui.global::<T>();
-        // Dictate-like density: 13px body, 28px buttons and fields, 26px small buttons, 24px chips, 36px list rows
-        assert_eq!((t.get_fs_base(), t.get_fs_title(), t.get_fs_small()), (13.0, 18.0, 12.0));
+        // Dictate-like density: 12px body, 28px buttons and fields, 26px small buttons, 24px chips, 36px list rows
+        assert_eq!((t.get_fs_base(), t.get_fs_title(), t.get_fs_small()), (12.0, 18.0, 12.0));
         assert_eq!((t.get_h_button(), t.get_h_button_small(), t.get_h_field()), (28.0, 26.0, 28.0));
         assert_eq!((t.get_h_chip(), t.get_h_row(), t.get_avatar()), (24.0, 36.0, 32.0));
         assert_eq!((t.get_r_button(), t.get_r_field(), t.get_r_card(), t.get_r_window()), (8.0, 8.0, 12.0, 14.0));

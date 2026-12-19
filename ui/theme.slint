@@ -44,8 +44,8 @@ export global T {
     out property <length> r-button: 8px;
     out property <length> r-field: 8px;
 
-    // Typography: Inter, three weights only (never bolder than 600). Base 13px as in Dictate.
-    out property <length> fs-base: 13px;      // body, list rows, buttons
+    // Typography: Inter, three weights only (never bolder than 600). Base 12px (13px renders badly in Inter under Slint).
+    out property <length> fs-base: 12px;      // body, list rows (13px renders badly in Inter under Slint: owner 2026-12-19)
     out property <length> fs-title: 18px;     // page title
     out property <length> fs-value: 18px;     // numbers in the summary tiles
     out property <length> fs-dialog: 15px;    // dialog title, block headings
