@@ -239,6 +239,19 @@ export component NoAccount inherits Rectangle {
 
 // Flat macOS-style folder: darker back plate with a tab, lighter front pocket; both tones derive from the accent.
 // warn: error tone (T.err); dim: muted look for folders that are not synced. Default size 20x16 (tree rows use 18x14).
+// Plain outline folder (monochrome, no fill): a list-row marker that reads in both themes. Not the coloured FolderIcon.
+export component FolderOutline inherits Rectangle {
+    in property <color> stroke: T.muted;
+    width: 16px; height: 13px;
+    Path {
+        width: parent.width; height: parent.height;
+        viewbox-width: 16; viewbox-height: 13;
+        stroke: root.stroke; stroke-width: 1.3px; stroke-line-join: round;
+        // back tab on the top left, then the body
+        commands: "M1.65 2.4 Q1.65 1.15 2.9 1.15 H5.6 Q6.2 1.15 6.6 1.6 L7.6 2.9 H13.1 Q14.35 2.9 14.35 4.15 V10.6 Q14.35 11.85 13.1 11.85 H2.9 Q1.65 11.85 1.65 10.6 Z M1.65 5.2 H14.35";
+    }
+}
+
 export component FolderIcon inherits Rectangle {
     in property <bool> warn;
     in property <bool> dim;

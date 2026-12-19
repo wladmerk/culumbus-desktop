@@ -118,6 +118,27 @@ mod layout_tests {
         }
     }
 
+    #[test]
+    fn picker_rows_have_one_icon_column() {
+        let ui = page_ui("folders", 1000.0);
+        let names = ["A", "Очень длинное имя папки которое точно не помещается в строку диалога выбора", "Видео"];
+        let rows: Vec<DirRow> = names.iter().map(|n| DirRow { name: (*n).into(), path: format!("/h/{n}").into() }).collect();
+        ui.set_picker_dirs(ModelRc::new(VecModel::from(rows)));
+        ui.set_picker_open(true);
+        slint::platform::update_timers_and_animations();
+        let icons: Vec<_> = ElementHandle::find_by_element_type_name(&ui, "FolderOutline").collect();
+        assert_eq!(icons.len(), names.len(), "one outline icon per picker row");
+        let (x0, w0, h0) = (icons[0].absolute_position().x, icons[0].size().width, icons[0].size().height);
+        assert_eq!((w0, h0), (16.0, 13.0));
+        // same column and size in every row; rows keep a constant pitch whatever the name length
+        let pitch = icons[1].absolute_position().y - icons[0].absolute_position().y;
+        for (i, ic) in icons.iter().enumerate() {
+            assert_eq!(ic.absolute_position().x, x0, "icon x differs in row {i}");
+            assert_eq!(ic.size(), icons[0].size());
+            if i > 0 { assert_eq!(ic.absolute_position().y - icons[i - 1].absolute_position().y, pitch, "row pitch differs at {i}"); }
+        }
+    }
+
     // ---- layout stability: a warning, note or result must never move the neighbouring elements ----
 
     /// Geometry of the listed elements: `Page::id` plus a mask of the fields to compare (x, y, w, h).

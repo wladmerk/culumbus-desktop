@@ -1,7 +1,7 @@
 // Modal dialog: choose a folder on this computer. All state lives in the host (Rust); this only draws.
 import { T } from "theme.slint";
 import { ListView } from "std-widgets.slint";
-import { Btn, FieldEdit } from "components.slint";
+import { Btn, FieldEdit, FolderOutline } from "components.slint";
 import { DirRow } from "types.slint";
 
 export component DirPicker inherits Rectangle {
@@ -67,7 +67,9 @@ export component DirPicker inherits Rectangle {
                     ListView {
                         for d in root.dirs: Rectangle {
                             height: T.h-row; background: ta.has-hover ? T.soft : transparent;
-                            Text { x: 12px; width: parent.width - 24px; height: parent.height; text: d.name; color: T.text; font-size: T.fs-base; vertical-alignment: center; overflow: elide; }
+                            // fixed icon column (every row is a folder; the column keeps the text from floating)
+                            FolderOutline { x: 12px; y: (parent.height - self.height) / 2; }
+                            Text { x: 12px + 16px + 8px; width: parent.width - 24px - 24px; height: parent.height; text: d.name; color: T.text; font-size: T.fs-base; vertical-alignment: center; overflow: elide; }
                             ta := TouchArea { clicked => { root.open(d.path); } }
                         }
                     }
