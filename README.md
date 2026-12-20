@@ -36,7 +36,7 @@ cargo build --release
 Для пакетов нужен готовый бинарник демона из `culumbus-cli`. Скрипт `packaging/build-packages.sh` собирает deb и rpm:
 
 ```sh
-packaging/build-packages.sh 0.3.6 x86_64 <бинарник culumbus> <каталог вывода> target/release/culumbus-ui
+packaging/build-packages.sh 0.3.7 x86_64 <бинарник culumbus> <каталог вывода> target/release/culumbus-ui
 ```
 
 ## Связь с демоном

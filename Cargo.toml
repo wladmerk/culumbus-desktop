@@ -1,6 +1,6 @@
 [package]
 name = "culumbus-ui-slint"
-version = "0.3.6"
+version = "0.3.7"
 edition = "2021"
 publish = false
 license = "GPL-3.0-only"

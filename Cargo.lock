@@ -901,7 +901,7 @@ dependencies = [
 
 [[package]]
 name = "culumbus-ui-slint"
-version = "0.3.6"
+version = "0.3.7"
 dependencies = [
  "i-slint-backend-testing",
  "libc",
