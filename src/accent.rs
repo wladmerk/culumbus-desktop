@@ -1,6 +1,7 @@
 //! System accent colour: read from the freedesktop portal (`org.freedesktop.appearance` `accent-color`) through `busctl`,
 //! polled in a background thread, fitted for contrast per colour scheme and handed to the window (`T.accent-light/-dark`).
-//! Without a portal answer the window keeps its built-in blue (see `ui/theme.slint`).
+//! Without a portal answer, Cutefish OS is asked (`org.cutefish.Services.Appearance` `accentColor`, a palette index).
+//! Without any answer the window keeps its built-in blue (see `ui/theme.slint`).
 use crate::{debug, MainWindow, T};
 use slint::{ComponentHandle, Weak};
 use std::{
@@ -86,13 +87,10 @@ pub(crate) fn fit(accent: Rgb, dark: bool) -> Rgb {
     [target as u8; 3]
 }
 
-/// Asks the portal for the accent; `None` on any failure or timeout.
-fn read_portal() -> Option<Rgb> {
+/// Runs `busctl` with the given arguments; stdout on success, `None` on any failure or timeout.
+fn run_busctl(args: &[&str]) -> Option<String> {
     let mut child = Command::new("busctl")
-        .args([
-            "--user", "call", "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
-            "org.freedesktop.portal.Settings", "Read", "ss", "org.freedesktop.appearance", "accent-color",
-        ])
+        .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -113,7 +111,49 @@ fn read_portal() -> Option<Rgb> {
     }
     let mut out = String::new();
     child.stdout.take()?.read_to_string(&mut out).ok()?;
+    Some(out)
+}
+
+/// Asks the portal for the accent; `None` on any failure or timeout.
+fn read_portal() -> Option<Rgb> {
+    let out = run_busctl(&[
+        "--user", "call", "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+        "org.freedesktop.portal.Settings", "Read", "ss", "org.freedesktop.appearance", "accent-color",
+    ])?;
     parse_portal_accent(&out)
+}
+
+/// Cutefish OS palette by `accentColor` index; the last entry (grey) means "no accent".
+const CUTEFISH_PALETTE: [Rgb; 7] = [
+    [26, 118, 255], [255, 92, 109], [53, 191, 86], [130, 102, 255], [202, 100, 172], [254, 160, 66], [79, 89, 107],
+];
+
+/// Parses `busctl --user get-property ... accentColor` output (`i 1`) into a palette colour.
+/// `None` for garbage, an index outside 0..6, and the grey entry (index 6).
+pub(crate) fn parse_cutefish_accent(out: &str) -> Option<Rgb> {
+    let mut it = out.split_whitespace();
+    if it.next()? != "i" {
+        return None;
+    }
+    let idx: usize = it.next()?.parse().ok()?;
+    if it.next().is_some() || idx >= CUTEFISH_PALETTE.len() - 1 {
+        return None;
+    }
+    Some(CUTEFISH_PALETTE[idx])
+}
+
+/// Asks Cutefish's appearance service for the accent; `None` when it is absent or fails.
+fn read_cutefish() -> Option<Rgb> {
+    let out = run_busctl(&[
+        "--user", "get-property", "org.cutefish.Services", "/org/cutefish/Services/Appearance",
+        "org.cutefish.Services.Appearance", "accentColor",
+    ])?;
+    parse_cutefish_accent(&out)
+}
+
+/// Portal first, then Cutefish.
+fn read_system_accent() -> Option<Rgb> {
+    read_portal().or_else(read_cutefish)
 }
 
 fn apply(ui: &MainWindow, accent: Option<Rgb>) {
@@ -139,7 +179,7 @@ pub(crate) fn spawn(ui: &MainWindow) {
     std::thread::spawn(move || {
         let mut last: Option<Option<Rgb>> = None;
         loop {
-            let now = read_portal();
+            let now = read_system_accent();
             if last != Some(now) {
                 last = Some(now);
                 if weak.upgrade_in_event_loop(move |ui| apply(&ui, now)).is_err() {
@@ -183,6 +223,28 @@ mod tests {
     fn neutral_grey_means_no_accent() {
         assert_eq!(parse_portal_accent("v v (ddd) 0.5 0.5 0.5"), None);
         assert_eq!(parse_portal_accent("v v (ddd) 0 0 0"), None);
+    }
+
+    #[test]
+    fn cutefish_indices() {
+        assert_eq!(parse_cutefish_accent("i 0\n"), Some([26, 118, 255]));
+        assert_eq!(parse_cutefish_accent("i 1"), Some([255, 92, 109]));
+        assert_eq!(parse_cutefish_accent("i 2"), Some([53, 191, 86]));
+        assert_eq!(parse_cutefish_accent("i 3"), Some([130, 102, 255]));
+        assert_eq!(parse_cutefish_accent("i 4"), Some([202, 100, 172]));
+        assert_eq!(parse_cutefish_accent("i 5"), Some([254, 160, 66]));
+        assert_eq!(parse_cutefish_accent("i 6"), None);
+    }
+
+    #[test]
+    fn cutefish_garbage() {
+        assert_eq!(parse_cutefish_accent(""), None);
+        assert_eq!(parse_cutefish_accent("i -1"), None);
+        assert_eq!(parse_cutefish_accent("i 7"), None);
+        assert_eq!(parse_cutefish_accent("s \"x\""), None);
+        assert_eq!(parse_cutefish_accent("i"), None);
+        assert_eq!(parse_cutefish_accent("i 1 2"), None);
+        assert_eq!(parse_cutefish_accent("Failed to get property"), None);
     }
 
     #[test]
