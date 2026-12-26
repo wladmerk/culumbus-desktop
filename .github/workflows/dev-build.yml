@@ -1,0 +1,74 @@
+name: dev-build
+# Manual dev build (no tag, no release): Actions -> dev-build -> Run workflow, or `gh workflow run dev-build.yml -f version=0.3.8~dev1`.
+# Builds the same deb and rpm as the release workflow (daemon from CORE_REF, window from this checkout, with the Google
+# client secrets) and keeps them as the `dist` artifact for 7 days: `gh run download <id> -n dist`.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Package version, e.g. 0.3.8~dev1"
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(~[a-z0-9.]+)?$' || { echo "bad version: $VERSION"; exit 1; }
+      - name: Which daemon ref
+        id: core
+        run: |
+          ref="$(tr -d '[:space:]' < CORE_REF)"
+          if ! printf '%s' "$ref" | grep -Eq '^(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$'; then
+            echo "CORE_REF must be a vX.Y.Z tag or a full commit SHA (now: '$ref')"
+            exit 1
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - name: Daemon sources (culumbus-cli)
+        uses: actions/checkout@v4
+        with:
+          repository: wladmerk/culumbus-cli
+          ref: ${{ steps.core.outputs.ref }}
+          path: core
+          persist-credentials: false
+      - name: Build tools
+        run: |
+          rustup update stable --no-self-update && rustc --version
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig1-dev libfreetype-dev libxkbcommon-dev pkg-config cmake rpm
+      - name: Build daemon
+        working-directory: core
+        env:
+          CULUMBUS_GOOGLE_CLIENT_ID: ${{ secrets.CULUMBUS_GOOGLE_CLIENT_ID }}
+          CULUMBUS_GOOGLE_CLIENT_SECRET: ${{ secrets.CULUMBUS_GOOGLE_CLIENT_SECRET }}
+          CULUMBUS_BUILD_VERSION: ${{ inputs.version }}
+        run: cargo build --release --locked
+      - name: Build window (Slint)
+        run: cargo build --release --locked
+      - name: Packages deb and rpm
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          packaging/build-packages.sh "$VERSION" x86_64 core/target/release/culumbus dist target/release/culumbus-ui
+          cd dist
+          for f in *.deb *.rpm; do sha256sum "$f" > "$f.sha256"; done
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.sha256
+          if-no-files-found: error
+          retention-days: 7
