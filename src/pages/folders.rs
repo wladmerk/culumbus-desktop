@@ -2,7 +2,7 @@
 use crate::api::Api;
 use crate::model::plural::plural_ru;
 use crate::model::status::fmt_size;
-use crate::model::files::{files_query, parse_files, FileRow};
+use crate::model::files::{files_query, parse_files, picked_count, set_all, set_file, FileChanges, FileRow};
 use crate::model::tree::{parse_children, Children, RootFiles};
 use std::time::Duration;
 
@@ -59,16 +59,6 @@ pub fn load_kids(api: &Api, account: i64, path: &str) -> Result<Children, String
 /// Loads the files of one folder (`GET /api/tree?...&files=1`).
 pub fn load_files(api: &Api, account: i64, path: &str) -> Result<Vec<FileRow>, String> {
     api.get(&files_query(path, account)).map(|v| parse_files(&v))
-}
-
-/// Line under the tree after a file pick request; `all` = select-all / clear-all of a folder.
-pub fn files_result_text(all: bool, on: bool, res: &Result<serde_json::Value, String>) -> String {
-    match res {
-        Err(e) => root_error_text(e),
-        Ok(_) if !all => String::new(),
-        Ok(_) if !on => "Отметки сняты: файлы на компьютере и в Drive остались как есть".into(),
-        Ok(v) => format!("Отмечено файлов: {}", v["picked"].as_i64().unwrap_or(0)),
-    }
 }
 
 #[cfg(test)]
@@ -207,8 +197,8 @@ pub struct FoldersState {
     pub files_inflight: std::collections::HashSet<String>,
     /// Folders whose files must be loaded once more when the running load ends (a pick changed them).
     pub files_reload: std::collections::HashSet<String>,
-    /// Folder whose files are refreshed after a pick; `busy` is held until they arrive.
-    pub awaiting: Option<String>,
+    /// Pending file picks (path -> wanted state); applied together with the folder changes by "Применить".
+    pub file_changes: FileChanges,
     /// Session generation: bumped by `reset` and `refresh_all`; answers of older generations are dropped.
     pub gen: u64,
     /// The daemon is still loading the Drive list for the first time: the empty tree is not final.
@@ -331,8 +321,18 @@ impl FoldersState {
         self.tree.files_err.insert(path.to_string(), load_error_text(e));
     }
 
+    /// Tree rows; file rows and file headers show the wanted state (pending picks over the daemon's).
     pub fn rows(&self) -> Vec<UiRow> {
-        build_rows(&self.tree, &self.pending, self.busy)
+        let mut rows = build_rows(&self.tree, &self.pending, self.busy);
+        if self.file_changes.is_empty() { return rows; }
+        for r in rows.iter_mut() {
+            match r.kind {
+                1 => if let Some(on) = self.file_changes.get(&r.path) { r.checked = *on; },
+                2 => if let Some(f) = self.tree.files.get(&r.path) { r.files_picked = picked_count(&self.file_changes, f); },
+                _ => {}
+            }
+        }
+        rows
     }
 
     /// Flips expansion; returns the path to load when it is now open and has no children yet.
@@ -360,9 +360,19 @@ impl FoldersState {
         FilesStep::Apply
     }
 
-    /// After the files of `path` arrived (or failed): releases `busy` held for a pick.
-    pub fn release_pick(&mut self, path: &str) {
-        if self.awaiting.as_deref() == Some(path) { self.awaiting = None; self.busy = false; }
+    /// A click on a file checkbox: only records the wish (nothing goes to the daemon).
+    pub fn on_toggle_file(&mut self, path: &str, on: bool) {
+        if !self.busy { set_file(&mut self.file_changes, &self.tree, path, on); }
+    }
+
+    /// "Отметить все" / "Снять все" of a folder: only records the wishes.
+    pub fn on_select_all(&mut self, folder: &str, on: bool) {
+        if !self.busy { set_all(&mut self.file_changes, &self.tree, folder, on); }
+    }
+
+    /// Folder changes plus file picks waiting for "Применить".
+    pub fn total_pending(&self) -> usize {
+        self.pending_count() + self.file_changes.len()
     }
 
     pub fn on_toggle_check(&mut self, path: &str) {
@@ -382,7 +392,7 @@ impl FoldersState {
 
     /// Apply is possible when idle, something changed, and every added folder can be linked.
     pub fn can_apply(&self) -> bool {
-        !self.busy && !self.root_busy && self.pending_count() > 0 && adds_ready(&self.ops(), &self.pending, &self.root)
+        !self.busy && !self.root_busy && self.total_pending() > 0 && adds_ready(&self.ops(), &self.pending, &self.root)
     }
 
     /// True when Apply is blocked only because the account folder is not set and some added folder needs it.
@@ -403,7 +413,6 @@ impl FoldersState {
         self.tree.files_err.clear();
         self.files_inflight.clear();
         self.files_reload.clear();
-        self.awaiting = None;
         self.gen += 1;
         self.pending.changes.clear();
         self.notice = "Загрузка…".into();
@@ -417,7 +426,7 @@ impl FoldersState {
     }
 
     pub fn cancel(&mut self) {
-        if !self.busy { self.pending.changes.clear(); }
+        if !self.busy { self.pending.changes.clear(); self.file_changes.clear(); }
     }
 }
 
@@ -501,18 +510,11 @@ mod files_tests {
         s.reset(2); // A -> B session: old answers are stale
         assert!(s.gen > g);
         assert_eq!(s.finish_files(g, "B"), FilesStep::Stale);
-        s.awaiting = Some("A".into()); s.busy = true;
+        s.busy = true;
         s.refresh_all();
-        assert!(s.awaiting.is_none() && !s.busy && s.gen > g + 1);
+        assert!(!s.busy && s.gen > g + 1);
     }
 
-    #[test]
-    fn pick_holds_busy_until_files_arrive() {
-        let mut s = FoldersState::default();
-        s.busy = true; s.awaiting = Some("A".into());
-        s.release_pick("B"); assert!(s.busy);
-        s.release_pick("A"); assert!(!s.busy);
-    }
 
     #[test]
     fn reload_error_keeps_tree_and_goes_to_result() {
@@ -521,7 +523,6 @@ mod files_tests {
         assert_eq!(s.apply_loaded("", Err("x".into())), Some("Не удалось загрузить: x".into()));
         assert!(s.notice.is_empty());
     }
-    use serde_json::json;
 
     #[test]
     fn error_texts_are_human() {
@@ -531,13 +532,6 @@ mod files_tests {
         assert_eq!(load_error_text("drive folder not found"), "Не удалось загрузить: drive folder not found");
     }
 
-    #[test]
-    fn result_texts() {
-        assert_eq!(files_result_text(false, true, &Ok(json!({"ok": true}))), "");
-        assert_eq!(files_result_text(true, true, &Ok(json!({"ok": true, "picked": 3}))), "Отмечено файлов: 3");
-        assert!(files_result_text(true, false, &Ok(json!({"ok": true, "picked": 0}))).starts_with("Отметки сняты"));
-        assert_eq!(files_result_text(false, true, &Err("boom".into())), "boom");
-    }
 }
 
 #[cfg(test)]
@@ -788,5 +782,97 @@ mod state_tests {
         assert_eq!(result_text(&five, &[]), "Готово: 5 действий");
         assert_eq!(result_text(&[], &[]), "Нечего применять");
         assert_eq!(result_text(&a, &["e1".into(), "e2".into()]), "Выполнено: 2. Ошибки: e1; e2");
+    }
+
+    fn fr(name: &str, checked: bool, size: i64) -> FileRow {
+        FileRow { name: name.into(), path: format!("A/{name}"), size, checked, state: if checked { "synced" } else { "none" }.into(), ..FileRow::default() }
+    }
+    /// Folder A open with files a (picked), b, c.
+    fn with_files() -> FoldersState {
+        let mut s = loaded();
+        s.tree.nodes.get_mut("A").unwrap().has_files = true;
+        s.tree.open.insert("A".into());
+        s.apply_loaded("A", Ok(kids(&[], "")));
+        s.tree.apply_files("A", vec![fr("a", true, 10), fr("b", false, 20), fr("c", false, 30)]);
+        s
+    }
+    fn file_row(s: &FoldersState, p: &str) -> UiRow { s.rows().into_iter().find(|r| r.kind == 1 && r.path == p).unwrap() }
+
+    #[test]
+    fn file_click_only_records_a_wish() {
+        let mut s = with_files();
+        s.on_toggle_file("A/b", true);
+        assert_eq!(s.file_changes.len(), 1);
+        assert!(file_row(&s, "A/b").checked);
+        assert_eq!(s.tree.files["A"][1].checked, false, "the daemon's state is untouched");
+        assert!(s.can_apply() && s.total_pending() == 1 && s.pending_count() == 0);
+        // back to the original: the entry disappears
+        s.on_toggle_file("A/b", false);
+        assert!(s.file_changes.is_empty() && !s.can_apply());
+        // unticking a picked file
+        s.on_toggle_file("A/a", false);
+        assert!(!file_row(&s, "A/a").checked);
+        // unknown path and busy are ignored
+        s.on_toggle_file("A/zzz", true);
+        s.busy = true;
+        s.on_toggle_file("A/c", true);
+        assert_eq!(s.file_changes.len(), 1);
+    }
+
+    #[test]
+    fn header_counts_use_the_wanted_state() {
+        let mut s = with_files();
+        let head = |s: &FoldersState| s.rows().into_iter().find(|r| r.kind == 2).map(|r| (r.files_total, r.files_picked)).unwrap();
+        assert_eq!(head(&s), (3, 1));
+        s.on_toggle_file("A/b", true);
+        assert_eq!(head(&s), (3, 2));
+        s.on_select_all("A", true);
+        assert_eq!(head(&s), (3, 3));
+        assert_eq!(s.file_changes.len(), 2, "the already picked file is not a change");
+        s.on_select_all("A", false);
+        assert_eq!(head(&s), (3, 0));
+        assert_eq!(s.file_changes.iter().collect::<Vec<_>>(), [(&"A/a".to_string(), &false)]);
+    }
+
+    #[test]
+    fn disabled_files_are_not_picked_by_select_all() {
+        let mut s = with_files();
+        s.tree.files.get_mut("A").unwrap()[2].disabled = true;
+        s.on_select_all("A", true);
+        assert_eq!(s.file_changes.keys().collect::<Vec<_>>(), ["A/b"]);
+    }
+
+    #[test]
+    fn cancel_and_account_switch_drop_file_changes() {
+        let mut s = with_files();
+        s.on_toggle_file("A/b", true);
+        s.cancel();
+        assert!(s.file_changes.is_empty());
+        s.on_toggle_file("A/b", true);
+        s.reset(2);
+        assert!(s.file_changes.is_empty());
+    }
+
+    #[test]
+    fn refresh_after_apply_keeps_unsettled_file_changes() {
+        let mut s = with_files();
+        s.on_toggle_file("A/b", true);
+        s.on_toggle_check("B");
+        s.refresh_all();
+        assert_eq!(s.pending_count(), 0);
+        assert_eq!(s.file_changes.len(), 1, "a failed pick stays for another try");
+    }
+
+    #[test]
+    fn file_changes_alone_make_the_panel_lines() {
+        let mut s = with_files();
+        s.on_toggle_file("A/b", true);
+        s.on_toggle_file("A/c", true);
+        s.on_toggle_file("A/a", false);
+        let lines = crate::model::files::file_summary(&s.file_changes, &s.tree);
+        assert_eq!(lines.iter().map(|l| (l.kind, l.text.as_str())).collect::<Vec<_>>(),
+            [(0, "Скачивать 2 файла из «A»"), (1, "Не скачивать 1 файл из «A»")]);
+        assert!(lines.iter().all(|l| !l.can_pick));
+        assert_eq!(crate::model::files::file_bytes(&s.file_changes, &s.tree), 50);
     }
 }

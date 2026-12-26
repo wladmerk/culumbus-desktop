@@ -13,7 +13,7 @@ use crate::wiring::login::{LoginMsg, LoginUi};
 use crate::wiring::poll::{Receivers, Senders, Shared};
 use crate::wiring::report::ReportMsg;
 use crate::wiring::settings::SettingsMsg;
-use crate::{model, pages, single, wiring, AccountRootDone, Applied, ChangeRow, ConflictRow, CopyRow, DirRow, EventRow, FileDone, FilesLoaded, Loaded, MainWindow, RootDone, TreeRow};
+use crate::{model, pages, single, wiring, AccountRootDone, Applied, ChangeRow, ConflictRow, CopyRow, DirRow, EventRow, FilesLoaded, Loaded, MainWindow, RootDone, TreeRow};
 use serde_json::Value;
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::os::unix::net::UnixListener;
@@ -142,9 +142,8 @@ pub(crate) fn wire(ui: &MainWindow, api: &Arc<Api>, action_ticks: &Arc<AtomicU32
     wiring::account::connect(ui, api, &eff_sel, &artx, &folders, &acct_root_busy, &selected, &last, &shown_acc);
     let (ltx, lrx) = std::sync::mpsc::channel::<Loaded>();
     let (ftx, frx) = channel::<FilesLoaded>();
-    let (dtx, drx) = channel::<FileDone>();
 
-    wiring::folders::connect(ui, api, &folders, &tree_model, &changes_model, &result, &acct_root_busy, &eff_sel, &ltx, &ftx, &dtx, &atx, &rtx);
+    wiring::folders::connect(ui, api, &folders, &tree_model, &changes_model, &result, &acct_root_busy, &eff_sel, &ltx, &ftx, &atx, &rtx);
 
     pages::actions::connect(ui, api, action_ticks);
 
@@ -163,7 +162,7 @@ pub(crate) fn wire(ui: &MainWindow, api: &Arc<Api>, action_ticks: &Arc<AtomicU32
         folders, tree_model, changes_model, result, journal, journal_model, conflicts_model, copies_model,
         settings, login, report, picker, dirs_model,
     };
-    let receivers = Receivers { snap: rx, loaded: lrx, files: frx, file_done: drx, applied: arx, root: rrx, account_root: arrx, log: jrx, conflicts: crx, settings: srx, login: grx, report: rprx };
+    let receivers = Receivers { snap: rx, loaded: lrx, files: frx, applied: arx, root: rrx, account_root: arrx, log: jrx, conflicts: crx, settings: srx, login: grx, report: rprx };
     let senders = Senders { loaded: ltx, files: ftx, log: jtx, conflicts: ctx, settings: stx, login: gtx, report: rptx };
     let poll = wiring::poll::connect(ui, shared, receivers, senders, dbg);
     Timers { _picker: pick_timer, _poll: poll }

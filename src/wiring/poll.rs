@@ -16,7 +16,7 @@ use crate::wiring::login::{refresh_login, LoginMsg, LoginUi};
 use crate::wiring::picker::refresh_picker;
 use crate::wiring::report::{now_ms, refresh_report, ReportMsg};
 use crate::wiring::settings::{refresh_settings, spawn_settings_load, SettingsMsg};
-use crate::{model, pages, Acc, AccountRootDone, AlertRow, Applied, ChangeRow, ConflictRow, CopyRow, DirRow, EventRow, FileDone, FilesLoaded, LinkRow, Loaded, MainWindow, RootDone, TreeRow};
+use crate::{model, pages, Acc, AccountRootDone, AlertRow, Applied, ChangeRow, ConflictRow, CopyRow, DirRow, EventRow, FilesLoaded, LinkRow, Loaded, MainWindow, RootDone, TreeRow};
 use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -105,7 +105,6 @@ pub(crate) struct Receivers {
     pub snap: Receiver<Snap>,
     pub loaded: Receiver<Loaded>,
     pub files: Receiver<FilesLoaded>,
-    pub file_done: Receiver<FileDone>,
     pub applied: Receiver<Applied>,
     pub root: Receiver<RootDone>,
     pub account_root: Receiver<AccountRootDone>,
@@ -196,7 +195,6 @@ impl Poll {
         self.follow_account(&ui, sel);
         self.drain_loaded(&ui);
         self.drain_files(&ui);
-        self.drain_file_done(&ui);
         self.drain_applied(&ui);
         self.drain_root(&ui);
         self.drain_account_root(&ui);
@@ -309,7 +307,6 @@ impl Poll {
                     {
                         let mut st = s.folders.borrow_mut();
                         match res { Ok(f) => st.tree.apply_files(&path, f), Err(e) => st.files_failed(&path, &e) }
-                        st.release_pick(&path);
                     }
                     self.refresh_folders(ui);
                 }
@@ -317,31 +314,12 @@ impl Poll {
         }
     }
 
-    /// Answer of a file pick request.
-    fn drain_file_done(&mut self, ui: &MainWindow) {
-        let s = &self.s;
-        while let Ok((acc, gen, folder, all, on, res)) = self.rx.file_done.try_recv() {
-            if acc == s.folders.borrow().account && gen == s.folders.borrow().gen {
-                s.result.replace(pages::folders::files_result_text(all, on, &res));
-                // busy stays on until the folder's files are reloaded (no clicks on a stale tick)
-                let start = {
-                    let mut st = s.folders.borrow_mut();
-                    st.awaiting = Some(folder.clone());
-                    st.reload_files(&folder)
-                };
-                if start { spawn_files(&s.api, &self.tx.files, acc, gen, folder.clone()); }
-                // parent listing refreshes the folder's state / chip
-                spawn_load(&s.api, &self.tx.loaded, acc, model::pending::parent_of(&folder).to_string());
-                self.refresh_folders(ui);
-            }
-        }
-    }
-
     /// Result of an apply run.
     fn drain_applied(&mut self, ui: &MainWindow) {
         let s = &self.s;
-        while let Ok((acc, done, bad)) = self.rx.applied.try_recv() {
+        while let Ok((acc, done, bad, settled)) = self.rx.applied.try_recv() {
             if acc == s.folders.borrow().account {
+                for p in &settled { s.folders.borrow_mut().file_changes.remove(p); }
                 s.result.replace(result_text(&done, &bad));
                 let paths = s.folders.borrow_mut().refresh_all();
                 self.refresh_folders(ui);
@@ -691,6 +669,14 @@ impl Poll {
                 ui.invoke_folders_pick_local(p.as_str().into());
             } else if dbg.apply {
                 ui.invoke_folders_apply();
+            }
+        }
+        if !dbg.check_files.is_empty() && !dbg.check_files_done.get() {
+            let loaded = dbg.check_files.iter().all(|p| crate::model::files::server_file(&s.folders.borrow().tree, p).is_some());
+            if loaded {
+                dbg.check_files_done.set(true);
+                for p in &dbg.check_files { ui.invoke_folders_toggle_file(p.as_str().into(), true); }
+                if dbg.apply { ui.invoke_folders_apply(); }
             }
         }
         if dbg.done.get() == 1 && dbg.pick.is_some() {

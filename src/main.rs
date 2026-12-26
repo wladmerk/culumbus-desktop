@@ -1,7 +1,6 @@
 //! Slint window for Culumbus: a thin client of the daemon's JSON API over its local unix socket.
 //! Env: CULUMBUS_UI_SOCK (socket path; default $XDG_RUNTIME_DIR/culumbus-ui.sock, else the config dir), CULUMBUS_DIR (config dir).
 use api::Api;
-use serde_json::Value;
 use slint::ComponentHandle;
 use std::sync::{atomic::AtomicU32, Arc};
 use wiring::startup::Instance;
@@ -20,14 +19,14 @@ type Loaded = (i64, String, Result<Children, String>);
 /// Files of a folder: (account, generation, folder, files).
 type FilesLoaded = (i64, u64, String, Result<Vec<model::files::FileRow>, String>);
 /// Answer of a file pick request: (account, folder, select-all?, on, result).
-type FileDone = (i64, u64, String, bool, bool, Result<Value, String>);
 /// Result of an apply run: (account, done labels, error labels).
 /// (account, request label, result) of a root-files / account-folder request.
 /// (account, token of the request, label, requested value, files_off flag of the answer, result)
 type RootDone = (i64, u64, String, String, bool, Result<(), String>);
 /// Answer of a folder save from the Account page: (account, requested folder, folder before, links of the account, files_off flag, result).
 type AccountRootDone = (i64, String, String, i64, bool, Result<(), String>);
-type Applied = (i64, Vec<String>, Vec<String>);
+/// (account, done labels, failed messages, file paths whose pick was applied)
+type Applied = (i64, Vec<String>, Vec<String>, Vec<String>);
 
 slint::include_modules!();
 
@@ -430,6 +429,23 @@ mod layout_tests {
         ui.set_folders_space_note("Мало места".into());
         ui.set_folders_space_kind(1);
         assert_eq!(calm, geometry(&ui, &spec), "the changes panel moved something above itself");
+    }
+
+    #[test]
+    fn folders_file_pick_lines_appear_without_moving_anything_above() {
+        // Only file picks are pending: the "Изменения" panel shows up with one line per folder and direction.
+        for width in [1000.0, 560.0] {
+            let ui = page_ui("folders", width);
+            let spec = [("FoldersPage::title", "xywh"), ("FoldersPage::root-row", "xywh"), ("FoldersPage::list-card", "xyw")];
+            let calm = geometry(&ui, &spec);
+            let line = |kind: i32, text: &str| ChangeRow { text: text.into(), kind, path: "".into(), can_pick: false, local: "".into(), local_short: "".into() };
+            ui.set_folders_changes(ModelRc::new(VecModel::from(vec![
+                line(0, "Скачивать 7 файлов из «07_Library»"),
+                line(1, "Не скачивать 2 файла из «Очень длинное название папки, которое не помещается в строку панели изменений»"),
+            ])));
+            ui.set_folders_download("42 МБ".into());
+            assert_eq!(calm, geometry(&ui, &spec), "file pick lines moved something above the panel @{width}");
+        }
     }
 
     #[test]

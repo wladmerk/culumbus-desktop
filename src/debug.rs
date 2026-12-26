@@ -75,6 +75,9 @@ pub(crate) struct Hooks {
     /// CULUMBUS_PICK_CHOOSE=<abs path>: after its first listing choose that folder (then APPLY runs)
     pub choose: Option<String>,
     pub done: Cell<u8>,
+    /// CULUMBUS_CHECK_FILES=path1,path2: tick these files once their folder's files are loaded
+    pub check_files: Vec<String>,
+    pub check_files_done: Cell<bool>,
     pub note: Option<String>,
     pub note_todo: bool,
     pub save_todo: bool,
@@ -89,10 +92,11 @@ impl Hooks {
         let open_todo = Cell::new(!open.is_empty());
         let pick = debug_env("CULUMBUS_PICK").filter(|p| !p.is_empty()).map(|p| if p == "@root" { pages::fs::ROOT_TARGET.to_string() } else { p });
         let choose = debug_env("CULUMBUS_PICK_CHOOSE").filter(|p| !p.is_empty());
+        let check_files: Vec<String> = debug_env("CULUMBUS_CHECK_FILES").map(|v| v.split(',').filter(|p| !p.is_empty()).map(String::from).collect()).unwrap_or_default();
         let note = debug_env("CULUMBUS_REPORT_NOTE");
         let save = debug_env("CULUMBUS_REPORT_SAVE").is_some();
         let (note_todo, save_todo) = (note.is_some(), save);
-        Hooks { checks, apply, allow, allow_done, open, open_todo, pick, choose, done: Cell::new(0u8), note, note_todo, save_todo }
+        Hooks { checks, apply, allow, allow_done, open, open_todo, pick, choose, done: Cell::new(0u8), check_files, check_files_done: Cell::new(false), note, note_todo, save_todo }
     }
 }
 
