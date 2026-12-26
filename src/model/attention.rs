@@ -15,6 +15,8 @@ pub enum AlertKind {
     Conflicts = 3,
     /// The last pass ended with errors.
     Errors = 4,
+    /// A folder of a link is gone: the user decides (buttons act on that link only).
+    Missing = 5,
 }
 
 /// One line of the indicator list.
@@ -28,13 +30,33 @@ pub struct Alert {
     pub action: String,
     /// Index in the strip of the account the action concerns (`SignIn`, `Errors`), else -1; the action selects it first.
     pub account: i32,
+    /// `Missing` only: identity of the link (`model::missing::key`), the buttons carry it; empty for the other kinds.
+    pub key: String,
+    /// `Missing` only: operation ("restore" | "remove") of the first and of the second button; empty otherwise.
+    pub op1: String,
+    pub op2: String,
+    /// Label of the second button (`Missing` only); empty when there is none.
+    pub action2: String,
 }
 
 fn alert(kind: AlertKind, text: String, detail: &str, action: &str, account: i32) -> Alert {
-    Alert { kind, text, detail: detail.to_string(), action: action.to_string(), account }
+    Alert { kind, text, detail: detail.to_string(), action: action.to_string(), account, key: String::new(), op1: String::new(), op2: String::new(), action2: String::new() }
 }
 
-/// Current alerts, most important first: no connection, sign-in, guard, conflicts, errors of the last pass.
+/// The question of one link whose folder is gone, with its own buttons (see `model::missing::texts`).
+fn missing_alert(m: &crate::model::missing::MissingLink, account: i32) -> Alert {
+    let (text, detail, btns) = crate::model::missing::texts(m);
+    let mut a = alert(AlertKind::Missing, text, &detail, btns[0].0, account);
+    a.key = crate::model::missing::key(m.account, &m.link);
+    a.op1 = btns[0].1.to_string();
+    if let Some((label, op)) = btns.get(1) {
+        a.action2 = label.to_string();
+        a.op2 = op.to_string();
+    }
+    a
+}
+
+/// Current alerts, most important first: no connection, sign-in, guard, folder gone, conflicts, errors of the last pass.
 /// A lost connection hides the rest (the data is stale); an unanswered request inside the grace period shows nothing.
 pub fn alerts(s: &Snap) -> Vec<Alert> {
     if !s.connected {
@@ -52,6 +74,13 @@ pub fn alerts(s: &Snap) -> Vec<Alert> {
     if n > 0 {
         let w = plural_ru(n, "связь", "связи", "связей");
         v.push(alert(AlertKind::Guard, format!("Защита остановила {n} {w}"), "Проверьте папки и разрешите удаления", "Разрешить удаления…", -1));
+    }
+    // one question per link, each with its own buttons; accounts that are signed out already show "sign in"
+    for m in &s.missing {
+        let idx = s.accounts.iter().position(|a| a.0 == m.account);
+        if idx.map_or(false, |i| s.accounts[i].3 != 2) {
+            v.push(missing_alert(m, idx.map_or(-1, |i| i as i32)));
+        }
     }
     if s.pending_conflicts > 0 {
         let n = s.pending_conflicts;
@@ -221,6 +250,40 @@ mod tests {
         let mut s = calm();
         s.guards = guard(1);
         s.pending_conflicts = 2;
+        s.connected = false;
+        s.conn_down = true;
+        assert_eq!(kinds(&s), vec![AlertKind::NoConnection]);
+    }
+
+    #[test]
+    fn a_missing_folder_asks_with_its_own_buttons() {
+        use crate::model::missing::MissingLink;
+        let mut s = calm();
+        s.guards = guard(1);
+        s.pending_conflicts = 1;
+        s.missing = vec![
+            MissingLink { account: 1, link: "Gems".into(), kind: "local".into(), ts: 1 },
+            MissingLink { account: 1, link: "Old".into(), kind: "both".into(), ts: 1 },
+        ];
+        let a = alerts(&s);
+        assert_eq!(a.iter().map(|x| x.kind).collect::<Vec<_>>(), vec![AlertKind::Guard, AlertKind::Missing, AlertKind::Missing, AlertKind::Conflicts]);
+        let (g, o) = (&a[1], &a[2]);
+        assert_eq!((g.action.as_str(), g.action2.as_str(), g.op1.as_str(), g.op2.as_str()), ("Скачать заново", "Убрать из списка", "restore", "remove"));
+        assert_eq!(g.key, "1|Gems");
+        assert_eq!((o.action.as_str(), o.action2.as_str(), o.op1.as_str()), ("Убрать из списка", "", "remove"));
+        assert_eq!(o.key, "1|Old", "the buttons name their own link");
+        assert!(a[0].key.is_empty() && a[3].op1.is_empty());
+    }
+
+    #[test]
+    fn no_missing_question_while_disconnected_or_signed_out() {
+        use crate::model::missing::MissingLink;
+        let mut s = calm();
+        s.missing = vec![MissingLink { account: 1, link: "Gems".into(), kind: "both".into(), ts: 1 }];
+        s.accounts[0].3 = 2;
+        s.acc_info[0].signed_in = false;
+        assert_eq!(kinds(&s), vec![AlertKind::SignIn], "the sign-in alert comes first and alone");
+        s.accounts[0].3 = 0;
         s.connected = false;
         s.conn_down = true;
         assert_eq!(kinds(&s), vec![AlertKind::NoConnection]);

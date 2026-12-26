@@ -190,12 +190,14 @@ mod layout_tests {
 
     /// Every kind of alert at once (the loudest state the indicator can be in).
     fn all_alerts() -> ModelRc<AlertRow> {
-        let row = |kind: i32, text: &str, action: &str| AlertRow { kind, text: text.into(), detail: "Подробности в одну-две строки".into(), action: action.into(), acc: 0 };
+        let row = |kind: i32, text: &str, action: &str| AlertRow { kind, text: text.into(), detail: "Подробности в одну-две строки".into(), action: action.into(), acc: 0, key: "".into(), op1: "".into(), op2: "".into(), action2: "".into() };
         ModelRc::new(VecModel::from(vec![
             row(1, "Нужен вход: user@example.com", "Войти заново"),
             row(2, "Защита остановила 3 связи", "Разрешить удаления…"),
             row(3, "2 файла ждут вашего решения", "Открыть журнал"),
             row(4, "Ошибки последнего прохода: 1 связь", "Показать ошибки"),
+            // a folder is gone: two buttons of its own in the same fixed-height row
+            AlertRow { kind: 5, text: "Папки «Gemini Gems» нет на компьютере.".into(), detail: "Возможно, диск отключён или папку удалили. Если это внешний диск, сначала подключите его. «Убрать из списка» не трогает файлы.".into(), action: "Скачать заново".into(), acc: 0, key: "1|Gemini Gems".into(), op1: "restore".into(), op2: "remove".into(), action2: "Убрать из списка".into() },
         ]))
     }
 
@@ -248,10 +250,26 @@ mod layout_tests {
                     u.set_alerts_open(true);
                 },
             );
-            ui.set_alerts(ModelRc::new(VecModel::from(vec![AlertRow { kind: 0, text: "Нет связи с демоном".into(), detail: "".into(), action: "".into(), acc: -1 }])));
+            ui.set_alerts(ModelRc::new(VecModel::from(vec![AlertRow { kind: 0, text: "Нет связи с демоном".into(), detail: "".into(), action: "".into(), acc: -1, key: "".into(), op1: "".into(), op2: "".into(), action2: "".into() }])));
             let one = geometry(&ui, &[("AccountStrip::indicator", "xywh")]);
             ui.set_alerts(all_alerts());
             assert_eq!(one, geometry(&ui, &[("AccountStrip::indicator", "xywh")]), "@{width}: the slot changed with the number of alerts");
+        }
+    }
+
+    #[test]
+    fn a_link_that_needs_a_decision_keeps_its_row() {
+        // "Нужно решение" replaces the status text of the row: same row height, nothing under it moves
+        let row = |status: &str, kind: i32| LinkRow { name: "Gemini Gems".into(), path: "/home/u/Drive/Gemini Gems".into(), status: status.into(), kind };
+        for width in [1000.0, 560.0] {
+            let ui = page_ui("status", width);
+            assert_stable(
+                &ui,
+                &format!("link row @{width}"),
+                &[("StatusPage::title", "xyh"), ("StatusPage::tiles", "xywh"), ("StatusPage::list-card", "xywh")],
+                &|u| u.set_links(ModelRc::new(VecModel::from(vec![row("Готово", 0), row("Готово", 0)]))),
+                &|u| u.set_links(ModelRc::new(VecModel::from(vec![row("Нужно решение", 1), row("Ошибка: local folder is missing: /home/u/Drive/Gemini Gems", 2)]))),
+            );
         }
     }
 
@@ -540,7 +558,7 @@ mod layout_tests {
     fn long_alert_list_stays_above_the_bottom_bar_and_scrolls() {
         for height in [640.0, 400.0] {
             let ui = page_ui_h("status", 1000.0, height);
-            let many: Vec<AlertRow> = (0..12).map(|i| AlertRow { kind: 4, text: format!("Ошибки последнего прохода: {i}").into(), detail: "Аккаунт".into(), action: "Показать ошибки".into(), acc: 0 }).collect();
+            let many: Vec<AlertRow> = (0..12).map(|i| AlertRow { kind: 4, text: format!("Ошибки последнего прохода: {i}").into(), detail: "Аккаунт".into(), action: "Показать ошибки".into(), acc: 0, key: "".into(), op1: "".into(), op2: "".into(), action2: "".into() }).collect();
             ui.set_alerts(ModelRc::new(VecModel::from(many)));
             ui.set_alerts_open(true);
             slint::platform::update_timers_and_animations();

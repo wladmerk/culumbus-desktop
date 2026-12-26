@@ -34,6 +34,9 @@ fn mail_of(s: &Snap, id: i64) -> String {
 
 /// Shows the snapshot and returns the account that is really selected.
 pub(crate) fn apply(ui: &MainWindow, s: &Snap, selected: i64, shown_acc: &Cell<i64>) -> i64 {
+    // questions the user has just answered disappear at once, not at the next pass
+    let shown = model::missing::hide_answered(s);
+    let s = &shown;
     let sel = if s.accounts.iter().any(|a| a.0 == selected) { selected } else { s.accounts.first().map_or(0, |a| a.0) };
     let accs: Vec<Acc> = s
         .accounts
@@ -85,7 +88,8 @@ pub(crate) fn apply(ui: &MainWindow, s: &Snap, selected: i64, shown_acc: &Cell<i
     ui.set_update_line(SharedString::from(model::status::update_line(&s.update_latest, &s.update_current)));
     ui.set_no_account(model::status::no_accounts(s));
     // attention indicator: one list for everything that needs the user (guard, sign-in, conflicts, errors, no connection)
-    let alerts: Vec<AlertRow> = model::attention::alerts(s).into_iter().map(|a| AlertRow { kind: a.kind as i32, text: a.text.into(), detail: a.detail.into(), action: a.action.into(), acc: a.account }).collect();
+    let alerts: Vec<AlertRow> = model::attention::alerts(s).into_iter().map(|a| AlertRow { kind: a.kind as i32, text: a.text.into(), detail: a.detail.into(), action: a.action.into(), acc: a.account, key: a.key.into(), op1: a.op1.into(), op2: a.op2.into(), action2: a.action2.into() }).collect();
+    ui.set_alerts_tall(alerts.iter().filter(|a| a.kind == 5).count() as i32);
     ui.set_alerts(ModelRc::new(VecModel::from(alerts)));
     // Status tiles: totals over all links, not per account
     ui.set_st_links(SharedString::from(s.totals.links.to_string()));

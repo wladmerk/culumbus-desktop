@@ -95,6 +95,33 @@ pub(crate) fn connect(
         });
     }
     {
+        // "folder is gone" question: the buttons name their link (key), the list may have moved since the poll
+        let (api, ui_w, selected, last, eff_sel, shown_acc) = (api.clone(), ui.as_weak(), selected.clone(), last.clone(), eff_sel.clone(), shown_acc.clone());
+        ui.on_alert_missing(move |key, op| {
+            let Some(ui) = ui_w.upgrade() else { return };
+            let Some((acc, link)) = model::missing::parse_key(key.as_str()) else { return };
+            let Some(req) = model::missing::request(op.as_str(), acc, &link) else { return };
+            ui.set_alerts_open(false);
+            // optimistic: the question goes away now; a failed request brings it back with the error (next poll shows it again)
+            // the exact question the window shows now (kind and generation); gone from the snapshot: nothing to answer
+            let Some(q) = model::missing::find(&last.borrow(), acc, &link) else { return };
+            model::missing::mark_answered(&q);
+            eff_sel.set(apply(&ui, &last.borrow(), selected.get(), &shown_acc));
+            let (api, ui_w) = (api.clone(), ui_w.clone());
+            std::thread::spawn(move || {
+                let result = api.post_json(&req.path, &req.body);
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = ui_w.upgrade() else { return };
+                    if let Err(e) = result {
+                        model::missing::unmark_answered(&q);
+                        ui.set_action_kind(2);
+                        ui.set_action_error(e.into());
+                    }
+                });
+            });
+        });
+    }
+    {
         let (api, ui_w, eff_sel) = (api.clone(), ui.as_weak(), eff_sel.clone());
         ui.on_account_toggle_pause(move || {
             let Some(ui) = ui_w.upgrade() else { return };

@@ -115,6 +115,8 @@ pub struct Snap {
     pub symlinks: i64,
     /// Conflicts waiting for the user's decision (`pending_conflicts` of `/api/status`).
     pub pending_conflicts: i64,
+    /// Links waiting for the user's answer because their folder is gone (`missing` of `/api/status`).
+    pub missing: Vec<crate::model::missing::MissingLink>,
     /// Version offered by GitHub when the daemon reports a newer one; empty when there is no update.
     pub update_latest: String,
     /// Version the daemon itself runs, from `update.current`; empty when unknown.
@@ -156,6 +158,7 @@ pub fn parse_status(st: &Value) -> Snap {
         let signed_in = acc.map_or(false, |x| x["signed_in"].as_bool().unwrap_or(false) && x["state"].as_str() != Some("needs_reauth"));
         s.guards.push(crate::model::allow::GuardLink { account, link: link.to_string(), mail, count: g["dels"].as_i64(), paused, signed_in });
     }
+    s.missing = crate::model::missing::parse_missing(st);
     s.progress = parse_progress(&st["progress"]);
     s.pending_conflicts = st["pending_conflicts"].as_i64().unwrap_or(0).max(0);
     s.update_latest = parse_update(&st["update"]);
@@ -188,6 +191,10 @@ pub fn parse_status(st: &Value) -> Snap {
         let running = s.progress.active && !s.progress.link.is_empty() && s.progress.link == path;
         let (status, kind) = match rep {
             _ if running => ("Синхронизация".to_string(), 4),
+            // a short note instead of a long red text; the question itself is in the attention list
+            _ if s.missing.iter().any(|m| m.account == acc && m.link == path) => ("Нужно решение".to_string(), 1),
+            // a stale report of a link already answered: not an error, the next pass replaces it
+            Some(r) if r["missing"].is_string() => ("Ждёт прохода".to_string(), 3),
             Some(r) if r["error"].is_string() => (format!("Ошибка: {}", r["error"].as_str().unwrap_or("")), 2),
             Some(r) if r["guard"].is_string() => ("Остановлено защитой".to_string(), 1),
             Some(r) if r["errors"].as_array().map_or(false, |e| !e.is_empty()) => ("Есть ошибки".to_string(), 2),

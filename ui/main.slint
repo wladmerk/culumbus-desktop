@@ -47,7 +47,12 @@ export component MainWindow inherits Window {
     // attention indicator (account strip): current problems, most important first; the list opens over the page
     in property <[AlertRow]> alerts;
     in-out property <bool> alerts-open: false;
+    // number of "folder is gone" rows (kind 5): their detail may take two lines, each such row is `alert-tall` px taller
+    in property <int> alerts-tall: 0;
+    property <length> alert-tall: 34px;
     changed alerts => { if (root.alerts.length == 0) { root.alerts-open = false; } }
+    // "folder is gone" question: the answer for one link (key) with an operation, "restore" or "remove"
+    callback alert-missing(string, string);
     function alert-act(kind: int, acc: int) {
         root.alerts-open = false;
         if (kind == 1) { root.select-account(acc); root.lg-relogin = true; root.go-login(); }
@@ -223,7 +228,7 @@ export component MainWindow inherits Window {
         AccountStrip {
             alerts: root.alerts; narrow: root.width < 760px; alerts-open: root.alerts-open;
             alert-clicked() => {
-                if (root.alerts.length == 1 && root.alerts[0].action != "") { root.alert-act(root.alerts[0].kind, root.alerts[0].acc); }
+                if (root.alerts.length == 1 && root.alerts[0].action != "" && root.alerts[0].kind != 5) { root.alert-act(root.alerts[0].kind, root.alerts[0].acc); }
                 else { root.alerts-open = !root.alerts-open; }
             }
             accounts: root.accounts; highlight-add: root.no-account && root.page != "login"; paused: root.paused; z: 10; select(i) => { root.select-account(i); } add() => { root.lg-relogin = false; root.go-login(); } }
@@ -443,7 +448,7 @@ export component MainWindow inherits Window {
         alerts-panel := Rectangle {
             // fixed row height (texts are one line, elided), so the panel height never depends on text measuring;
             // a long list stops above the bottom bar (strip 44px above, bar 41px + 8px below) and scrolls inside
-            property <length> natural: root.alerts.length * 88px + 2 * T.pad-card - 10px; // first row 78px (no separator), the others 88px
+            property <length> natural: root.alerts.length * 88px + root.alerts-tall * root.alert-tall + 2 * T.pad-card - 10px; // first row 78px (no separator), the others 88px
             width: min(380px, root.width - 32px); height: min(self.natural, max(96px, root.height - 44px - 49px));
             x: root.width - self.width - 16px; y: 44px;
             border-radius: T.r-card; background: T.card; border-width: 1px; border-color: T.line; clip: true;
@@ -454,15 +459,16 @@ export component MainWindow inherits Window {
                 VerticalLayout {
                     padding: T.pad-card; spacing: 0px; alignment: start;
                     for a[i] in root.alerts: Rectangle {
-                        height: i > 0 ? 88px : 78px;
+                        height: (i > 0 ? 88px : 78px) + (a.kind == 5 ? root.alert-tall : 0px);
                         Rectangle { y: 0px; height: 1px; background: T.line; visible: i > 0; }
                         VerticalLayout {
                             padding-top: i > 0 ? 10px : 0px; spacing: 2px; alignment: start;
                             Text { text: a.text; color: a.kind <= 1 ? T.err : T.text; font-size: T.fs-base; font-weight: T.fw-semibold; overflow: elide; }
-                            Text { text: a.detail; color: T.muted; font-size: T.fs-small; overflow: elide; }
+                            Text { text: a.detail; color: T.muted; font-size: T.fs-small; overflow: elide; wrap: a.kind == 5 ? word-wrap : no-wrap; height: a.kind == 5 ? 3 * (self.font-size * 1.3) : self.preferred-height; }
                             HorizontalLayout {
-                                alignment: start; padding-top: 4px;
-                                if a.action != "": Btn { text: a.action; small: true; primary: false; clicked => { root.alert-act(a.kind, a.acc); } }
+                                alignment: start; padding-top: 4px; spacing: 8px;
+                                if a.action != "": Btn { text: a.action; small: true; primary: false; clicked => { if (a.kind == 5) { root.alert-missing(a.key, a.op1); } else { root.alert-act(a.kind, a.acc); } } }
+                                if a.action2 != "": Btn { text: a.action2; small: true; primary: false; clicked => { root.alert-missing(a.key, a.op2); } }
                             }
                         }
                     }
