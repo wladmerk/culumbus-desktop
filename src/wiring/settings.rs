@@ -2,7 +2,7 @@
 use crate::api::Api;
 use crate::model::apply::Request;
 use crate::model::ignore;
-use crate::model::settings::conflict_value;
+use crate::model::settings::{conflict_value, copies_days_value};
 use crate::pages::settings::{lang_code, SettingsState};
 use crate::MainWindow;
 use serde_json::Value;
@@ -24,6 +24,7 @@ pub(crate) enum SettingsMsg {
 /// Shows the settings state; `with_poll` also resets the interval field (not while the user types in it).
 pub(crate) fn refresh_settings(ui: &MainWindow, st: &SettingsState, with_poll: bool) {
     ui.set_s_conflict(st.conflict_idx());
+    ui.set_s_copies_days(st.copies_days_idx());
     if with_poll {
         ui.set_s_poll(st.settings.poll_interval.clone().into());
     }
@@ -110,6 +111,15 @@ pub(crate) fn connect(
             let v = conflict_value(i);
             let req = st.borrow().set_request("conflict", v);
             save_setting(&ui, &api, &stx, &st, "conflict", v, req);
+        });
+    }
+    {
+        let (api, ui_w, st, stx) = (api.clone(), ui.as_weak(), settings.clone(), stx.clone());
+        ui.on_settings_set_copies_days(move |i| {
+            let Some(ui) = ui_w.upgrade() else { return };
+            let v = copies_days_value(i);
+            let req = st.borrow().set_request("copies-keep-days", v);
+            save_setting(&ui, &api, &stx, &st, "copies-keep-days", v, req);
         });
     }
     {

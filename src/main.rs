@@ -335,6 +335,87 @@ mod layout_tests {
         }
     }
 
+    /// Clicks the centre of the first small button in the header row of the saved-copies block.
+    fn click_copies_header_button(ui: &MainWindow) {
+        use slint::platform::{PointerEventButton, WindowEvent};
+        let card = ElementHandle::find_by_element_id(ui, "JournalPage::copies-card").next().expect("copies card");
+        let top = card.absolute_position().y;
+        let btn = ElementHandle::find_by_element_type_name(ui, "Btn")
+            .filter(|b| (b.absolute_position().y - top).abs() < T_ROW)
+            .min_by(|a, b| a.absolute_position().x.total_cmp(&b.absolute_position().x))
+            .expect("header button");
+        let (p, s) = (btn.absolute_position(), btn.size());
+        let pos = slint::LogicalPosition::new(p.x + s.width / 2.0, p.y + s.height / 2.0);
+        ui.window().dispatch_event(WindowEvent::PointerMoved { position: pos });
+        ui.window().dispatch_event(WindowEvent::PointerPressed { position: pos, button: PointerEventButton::Left });
+        ui.window().dispatch_event(WindowEvent::PointerReleased { position: pos, button: PointerEventButton::Left });
+        slint::platform::update_timers_and_animations();
+    }
+    const T_ROW: f32 = 40.0;
+
+    #[test]
+    fn clear_copies_confirmation_does_not_move_anything() {
+        for width in [1000.0, 700.0, 560.0] {
+            let ui = page_ui("journal", width);
+            ui.set_journal_rows(ModelRc::new(VecModel::from(vec![EventRow { text: "Событие".into(), ..Default::default() }])));
+            ui.set_journal_copies(ModelRc::new(VecModel::from(vec![
+                CopyRow { key: "k1".into(), when: "1".into(), path: "a/b.txt".into(), side: "облако".into(), size: "1".into(), restorable: true },
+                CopyRow { key: "k2".into(), when: "1".into(), path: "c.txt".into(), side: "компьютер".into(), size: "2".into(), restorable: true },
+            ])));
+            let spec = [("JournalPage::title", "xywh"), ("JournalPage::list-card", "xywh"), ("JournalPage::copies-card", "xywh"), ("JournalPage::copies-box", "xywh")];
+            let before = geometry(&ui, &spec);
+            let clicks = std::rc::Rc::new(std::cell::Cell::new(0));
+            let c = clicks.clone();
+            ui.on_journal_clear_copies(move || c.set(c.get() + 1));
+            // first click: the confirmation replaces the button, nothing may move
+            click_copies_header_button(&ui);
+            let ask = geometry(&ui, &spec);
+            assert_eq!(before, ask, "journal @{width}: the confirmation moved something");
+            assert_eq!(clicks.get(), 0, "the first click must only ask");
+            // the confirmation now shows "Да" and "Отмена": the rightmost is "Отмена", the one before it is "Да"
+            let card = ElementHandle::find_by_element_id(&ui, "JournalPage::copies-card").next().unwrap();
+            let top = card.absolute_position().y;
+            let mut btns: Vec<_> = ElementHandle::find_by_element_type_name(&ui, "Btn").filter(|b| (b.absolute_position().y - top).abs() < T_ROW).collect();
+            btns.sort_by(|a, b| a.absolute_position().x.total_cmp(&b.absolute_position().x));
+            assert_eq!(btns.len(), 2, "the confirmation has two buttons");
+            // "Отмена": back to the first state, same geometry
+            {
+                use slint::platform::{PointerEventButton, WindowEvent};
+                let (p, s) = (btns[1].absolute_position(), btns[1].size());
+                let pos = slint::LogicalPosition::new(p.x + s.width / 2.0, p.y + s.height / 2.0);
+                ui.window().dispatch_event(WindowEvent::PointerMoved { position: pos });
+                ui.window().dispatch_event(WindowEvent::PointerPressed { position: pos, button: PointerEventButton::Left });
+                ui.window().dispatch_event(WindowEvent::PointerReleased { position: pos, button: PointerEventButton::Left });
+            }
+            assert_eq!(before, geometry(&ui, &spec), "journal @{width}: cancel moved something");
+            assert_eq!(clicks.get(), 0);
+            // ask again and press "Да": the callback fires once and the geometry is still the same
+            click_copies_header_button(&ui);
+            let mut btns: Vec<_> = ElementHandle::find_by_element_type_name(&ui, "Btn").filter(|b| (b.absolute_position().y - top).abs() < T_ROW).collect();
+            btns.sort_by(|a, b| a.absolute_position().x.total_cmp(&b.absolute_position().x));
+            {
+                use slint::platform::{PointerEventButton, WindowEvent};
+                let (p, s) = (btns[0].absolute_position(), btns[0].size());
+                let pos = slint::LogicalPosition::new(p.x + s.width / 2.0, p.y + s.height / 2.0);
+                ui.window().dispatch_event(WindowEvent::PointerMoved { position: pos });
+                ui.window().dispatch_event(WindowEvent::PointerPressed { position: pos, button: PointerEventButton::Left });
+                ui.window().dispatch_event(WindowEvent::PointerReleased { position: pos, button: PointerEventButton::Left });
+            }
+            assert_eq!(clicks.get(), 1, "\"Да\" must fire clear-copies once");
+            assert_eq!(before, geometry(&ui, &spec), "journal @{width}: after the clear request something moved");
+        }
+    }
+
+    #[test]
+    fn settings_copies_card_is_always_there() {
+        let ui = page_ui_h("settings", 1000.0, 1800.0);
+        for i in 0..4 {
+            ui.set_s_copies_days(i);
+            slint::platform::update_timers_and_animations();
+        }
+        assert_eq!(ElementHandle::find_by_element_id(&ui, "SettingsPage::copies-card").count(), 1, "the card exists whatever the daemon said");
+    }
+
     #[test]
     fn account_warnings_do_not_move_the_page() {
         let ui = page_ui("account", 1000.0);
@@ -373,6 +454,7 @@ mod layout_tests {
             "settings",
             &[
                 ("SettingsPage::title", "xyh"),
+                ("SettingsPage::copies-card", "xywh"),
                 ("SettingsPage::update-card", "xywh"),
                 ("SettingsPage::ignore-card", "xywh"),
                 ("SettingsPage::help-row", "xyh"),

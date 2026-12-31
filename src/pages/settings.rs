@@ -1,7 +1,7 @@
 //! Settings page: pure state (no Slint, network or threads), mirrors the settings tab of the web UI.
 use crate::model::apply::Request;
 use crate::model::ignore::{parse_check, parse_ignore, IgnoreInfo};
-use crate::model::settings::{conflict_index, poll_ok, parse_settings, Settings};
+use crate::model::settings::{conflict_index, copies_days_index, poll_ok, parse_settings, Settings};
 use serde_json::{json, Value};
 
 /// Language choices: (daemon value, label).
@@ -83,6 +83,9 @@ impl SettingsState {
             "conflict" if !matches!(value, "cloud" | "local" | "ask") => {
                 return Err("Неизвестный режим конфликтов".into())
             }
+            "copies-keep-days" if !matches!(value, "5" | "10" | "20" | "30") => {
+                return Err("Срок хранения копий: 5, 10, 20 или 30 дней".into())
+            }
             "poll-interval" if !poll_ok(value) => return Err("Интервал: от 5 до 3600 секунд".into()),
             "lang" if !matches!(value, "auto" | "ru" | "en" | "de") => return Err("Неизвестный язык".into()),
             "tray" if !matches!(value, "on" | "off") => return Err("Значок в трее: on или off".into()),
@@ -101,6 +104,7 @@ impl SettingsState {
         let v = value.to_string();
         match key {
             "conflict" => self.settings.conflict = v,
+            "copies-keep-days" => self.settings.copies_keep_days = v,
             "poll-interval" => self.settings.poll_interval = v,
             "lang" => self.settings.lang = v,
             "tray" => self.settings.tray = v,
@@ -117,6 +121,11 @@ impl SettingsState {
 
     pub fn conflict_idx(&self) -> i32 {
         conflict_index(&self.settings.conflict)
+    }
+
+    /// Index of the retention choice; an unloaded or unknown value shows 30 days.
+    pub fn copies_days_idx(&self) -> i32 {
+        copies_days_index(&self.settings.copies_keep_days)
     }
 
     pub fn lang_idx(&self) -> i32 {
@@ -149,6 +158,16 @@ mod tests {
         for bad in ["2", "abc", "99999"] {
             assert!(s.set_request("poll-interval", bad).is_err());
         }
+        for ok in ["5", "10", "20", "30"] {
+            assert_eq!(s.set_request("copies-keep-days", ok).unwrap().body, json!({"key": "copies-keep-days", "value": ok}));
+        }
+        for bad in ["7", "x", ""] {
+            assert_eq!(s.set_request("copies-keep-days", bad).unwrap_err(), "Срок хранения копий: 5, 10, 20 или 30 дней");
+        }
+        let mut s2 = SettingsState::default();
+        assert_eq!(s2.copies_days_idx(), 3);
+        s2.saved("copies-keep-days", "10");
+        assert_eq!(s2.copies_days_idx(), 1);
         assert!(s.set_request("lang", "de").is_ok());
         assert!(s.set_request("lang", "xx").is_err());
         assert!(s.set_request("tray", "off").is_ok());

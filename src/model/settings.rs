@@ -7,6 +7,8 @@ use serde_json::Value;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Settings {
     pub conflict: String,
+    /// Days the losing versions are kept: "5", "10", "20" or "30"; missing or garbage counts as "30".
+    pub copies_keep_days: String,
     pub poll_interval: String,
     pub quiet_period: String,
     pub docs_format: String,
@@ -47,6 +49,7 @@ pub fn should_enable_tray(s: &Settings, already_tried: bool) -> bool {
 pub fn parse_settings(v: &Value) -> Settings {
     Settings {
         conflict: value_of(v, "conflict"),
+        copies_keep_days: copies_days_normal(&value_of(v, "copies-keep-days")),
         poll_interval: value_of(v, "poll-interval"),
         quiet_period: value_of(v, "quiet-period"),
         docs_format: value_of(v, "docs-format"),
@@ -79,6 +82,24 @@ pub fn conflict_index(value: &str) -> i32 {
 pub fn conflict_value(index: i32) -> &'static str {
     let opts = conflict_options();
     usize::try_from(index).ok().and_then(|i| opts.get(i)).map(|(v, _)| *v).unwrap_or("cloud")
+}
+
+/// Retention choices in display order (days).
+pub const COPIES_DAYS: [&str; 4] = ["5", "10", "20", "30"];
+
+/// Valid retention value as is; anything else (missing, garbage) gives the default "30".
+pub fn copies_days_normal(value: &str) -> String {
+    if COPIES_DAYS.contains(&value) { value.to_string() } else { "30".to_string() }
+}
+
+/// Index of a retention value in `COPIES_DAYS`; unknown gives the last one (30 days).
+pub fn copies_days_index(value: &str) -> i32 {
+    COPIES_DAYS.iter().position(|v| *v == value).unwrap_or(COPIES_DAYS.len() - 1) as i32
+}
+
+/// Retention value for an index; out of range gives "30".
+pub fn copies_days_value(index: i32) -> &'static str {
+    usize::try_from(index).ok().and_then(|i| COPIES_DAYS.get(i)).copied().unwrap_or("30")
 }
 
 /// True when the value is a whole number of seconds the daemon accepts for `poll-interval` (5..=3600).
@@ -128,8 +149,10 @@ mod tests {
 
     #[test]
     fn empty_answer_gives_empty_settings() {
-        assert_eq!(parse_settings(&json!({"ok": true})), Settings::default());
-        assert_eq!(parse_settings(&json!({})), Settings::default());
+        // only the retention has a default ("30") when the key is missing
+        let empty = Settings { copies_keep_days: "30".into(), ..Settings::default() };
+        assert_eq!(parse_settings(&json!({"ok": true})), empty);
+        assert_eq!(parse_settings(&json!({})), empty);
     }
 
     #[test]
@@ -140,6 +163,18 @@ mod tests {
         assert_eq!(conflict_index("unknown"), 0);
         assert_eq!(conflict_value(-1), "cloud");
         assert_eq!(conflict_value(9), "cloud");
+    }
+
+    #[test]
+    fn copies_days_parse_and_index() {
+        assert_eq!(parse_settings(&json!({})).copies_keep_days, "30", "missing -> 30");
+        assert_eq!(parse_settings(&json!({"settings": {"copies-keep-days": {"value": "x"}}})).copies_keep_days, "30");
+        assert_eq!(parse_settings(&json!({"settings": {"copies-keep-days": {"value": "7"}}})).copies_keep_days, "30");
+        assert_eq!(parse_settings(&json!({"settings": {"copies-keep-days": {"value": "10"}}})).copies_keep_days, "10");
+        for i in 0..4 {
+            assert_eq!(copies_days_index(copies_days_value(i)), i);
+        }
+        assert_eq!((copies_days_value(-1), copies_days_value(9), copies_days_index("zzz")), ("30", "30", 3));
     }
 
     #[test]

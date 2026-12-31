@@ -92,6 +92,7 @@ export component MainWindow inherits Window {
     in property <string> journal-conflict-note;
     // Settings page
     in property <int> s-conflict;
+    in property <int> s-copies-days;
     in property <string> s-poll;
     in property <int> s-lang;
     in property <bool> s-tray;
@@ -99,6 +100,7 @@ export component MainWindow inherits Window {
     in property <bool> s-update-check;
     in property <string> s-notice;
     callback settings-set-conflict(int);
+    callback settings-set-copies-days(int);
     callback settings-set-poll(string);
     callback settings-set-lang(int);
     callback settings-set-tray(bool);
@@ -174,6 +176,7 @@ export component MainWindow inherits Window {
     callback journal-refresh();
     callback journal-resolve(string, string);
     callback journal-restore(string);
+    callback journal-clear-copies();
     // "Разрешить удаления" dialog (mass-deletion guard)
     in-out property <bool> ad-open: false;
     in property <string> update-version;   // version offered by GitHub, empty when up to date
@@ -278,6 +281,7 @@ export component MainWindow inherits Window {
                 conflict-note: root.journal-conflict-note;
                 resolve(p, c) => { root.journal-resolve(p, c); }
                 restore(k) => { root.journal-restore(k); }
+                clear-copies() => { root.journal-clear-copies(); }
                 toggle-problems() => { root.journal-toggle-problems(); }
                 clear-log() => { root.journal-clear(); }
                 load-more() => { root.journal-more(); }
@@ -285,6 +289,7 @@ export component MainWindow inherits Window {
             }
             if root.page == "settings": SettingsPage {
                 conflict-index: root.s-conflict;
+                copies-days-index: root.s-copies-days;
                 poll-text: root.s-poll;
                 lang-index: root.s-lang;
                 tray-on: root.s-tray;
@@ -295,6 +300,7 @@ export component MainWindow inherits Window {
                 update() => { root.update-now(); }
                 notice: root.s-notice;
                 set-conflict(i) => { root.settings-set-conflict(i); }
+                set-copies-days(i) => { root.settings-set-copies-days(i); }
                 set-poll(t) => { root.settings-set-poll(t); }
                 set-lang(i) => { root.settings-set-lang(i); }
                 set-tray(b) => { root.settings-set-tray(b); }

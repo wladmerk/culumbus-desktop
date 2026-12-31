@@ -2,6 +2,7 @@
 use crate::model::apply::Request;
 use crate::model::conflicts::{copy_key, find_copy, resolve_body, restore_body, Conflicts};
 use crate::model::status::fmt_size;
+use serde_json::json;
 use crate::model::log::{fmt_ago, kind_text, Event, Page};
 
 /// Page size used by the web UI (`JPAGE`).
@@ -186,6 +187,11 @@ impl JournalState {
         if !matches!(choice, "local" | "cloud" | "both") { return Err(format!("Неизвестный выбор: {choice}")); }
         if !self.conflicts.pending.iter().any(|p| p.drive_path == path) { return Err(STALE.into()); }
         Ok(Request { path: "/api/conflicts/resolve".into(), body: resolve_body(path, choice), label: path.into() })
+    }
+
+    /// Request that moves every saved copy to the trash (empty JSON body).
+    pub fn clear_copies_request() -> Request {
+        Request { path: "/api/conflicts/clear".into(), body: json!({}), label: "copies".into() }
     }
 
     pub fn restore_request(&self, key: &str) -> Result<Request, String> {
@@ -379,6 +385,8 @@ mod tests {
         assert_eq!(s.restore_request(&copy_key(&s.conflicts.copies[0])).unwrap_err(), "Эту копию нельзя восстановить");
         assert_eq!(s.restore_request("no|such|key").unwrap_err(), "Список обновился, повторите");
         assert_eq!(JournalState::conflicts_query(), "/api/conflicts");
+        let c = JournalState::clear_copies_request();
+        assert_eq!((c.path.as_str(), c.body), ("/api/conflicts/clear", json!({})));
         s.set_note("x");
         assert_eq!(s.conflict_note, "x");
     }

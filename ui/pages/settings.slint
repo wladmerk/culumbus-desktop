@@ -29,6 +29,7 @@ component Seg inherits Rectangle {
 
 export component SettingsPage inherits Rectangle {
     in property <int> conflict-index: 0;   // 0 cloud, 1 this computer, 2 ask
+    in property <int> copies-days-index: 3; // 0..3 = 5, 10, 20, 30 days
     in property <string> poll-text: "30";
     in property <int> lang-index: 0;       // 0 auto, 1 russian, 2 english, 3 deutsch
     in property <bool> tray-on: true;
@@ -36,6 +37,7 @@ export component SettingsPage inherits Rectangle {
     in property <bool> update-check-on: true;
     in property <string> notice;           // non-empty: warning banner under the title
     callback set-conflict(int);
+    callback set-copies-days(int);
     callback set-poll(string);
     callback set-lang(int);
     callback set-tray(bool);
@@ -81,6 +83,19 @@ export component SettingsPage inherits Rectangle {
                     Seg { text: "Облако"; selected: root.conflict-index == 0; clicked => { root.set-conflict(0); } }
                     Seg { text: "Этот компьютер"; selected: root.conflict-index == 1; clicked => { root.set-conflict(1); } }
                     Seg { text: "Спрашивать"; selected: root.conflict-index == 2; clicked => { root.set-conflict(2); } }
+                }
+            }
+
+            // 1b. How long the losing versions are kept (always present: it never changes the page height)
+            copies-card := Card {
+                title: "Сохранённые копии";
+                hint: "Проигравшие версии при конфликтах хранятся столько дней, потом уходят в корзину. Старше 30 дней не хранятся никогда.";
+                HorizontalLayout {
+                    spacing: 8px; alignment: start;
+                    Seg { text: "5 дней"; selected: root.copies-days-index == 0; clicked => { root.set-copies-days(0); } }
+                    Seg { text: "10 дней"; selected: root.copies-days-index == 1; clicked => { root.set-copies-days(1); } }
+                    Seg { text: "20 дней"; selected: root.copies-days-index == 2; clicked => { root.set-copies-days(2); } }
+                    Seg { text: "30 дней"; selected: root.copies-days-index == 3; clicked => { root.set-copies-days(3); } }
                 }
             }
 

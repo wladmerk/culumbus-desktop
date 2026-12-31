@@ -124,6 +124,14 @@ pub(crate) fn connect(
         });
     }
     {
+        let (api, journal, jtx, ctx) = (api.clone(), journal.clone(), jtx.clone(), ctx.clone());
+        ui.on_journal_clear_copies(move || {
+            let req = JournalState::clear_copies_request();
+            let (acc, gen, q) = { let st = journal.borrow(); (st.account, st.gen, st.log_query(None)) };
+            spawn_conflict_post(&api, &ctx, &jtx, acc, gen, req, Some("Копии убраны в корзину"), q);
+        });
+    }
+    {
         let (api, ui_w, journal, jm, jtx, ctx) = (api.clone(), ui.as_weak(), journal.clone(), journal_model.clone(), jtx.clone(), ctx.clone());
         let (cm, pm) = (conflicts_model.clone(), copies_model.clone());
         ui.on_journal_restore(move |key| {

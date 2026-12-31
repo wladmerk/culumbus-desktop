@@ -22,6 +22,7 @@ export component JournalPage inherits Rectangle {
     callback refresh();
     callback resolve(string, string);      // (path, "local" or "cloud")
     callback restore(string);              // key of the copy (not an index: the list refreshes)
+    callback clear-copies();               // move every saved copy to the trash
     // private: true while the "Очистить журнал?" confirmation is shown
     property <bool> confirm-clear: false;
     // private: pending choice awaiting confirmation (path + "cloud"/"local"/"both"), and key of the copy to restore
@@ -169,13 +170,30 @@ export component JournalPage inherits Rectangle {
                     HorizontalLayout { alignment: center; padding-top: 4px; padding-bottom: 4px;
                         Btn { text: "Ещё"; primary: false; opacity: root.more-busy ? 0.45 : 1.0; clicked => { if !root.more-busy { root.load-more(); } } } }
                 }
-                if root.copies.length > 0: Rectangle {
+                if root.copies.length > 0: copies-card := Rectangle {
                     height: copies-box.preferred-height; background: T.card; border-radius: T.r-card;
+                    // true while "Убрать все копии в корзину?" is shown; lives inside the block, so it resets whenever the block disappears
+                    property <bool> confirm-clear-copies: false;
                     copies-box := VerticalLayout {
                         padding: 8px; spacing: 6px; vertical-stretch: 0;
-                    Text {
-                        text: "Сохранённые копии (\{root.copies.length})";
-                        color: T.text; font-size: T.fs-base; font-weight: T.fw-semibold; vertical-stretch: 0;
+                    // fixed-height header row: the button and its confirmation share the same row, so nothing below moves
+                    Rectangle {
+                        height: T.h-button; vertical-stretch: 0;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text {
+                                text: "Сохранённые копии (\{root.copies.length})";
+                                color: T.text; font-size: T.fs-base; font-weight: T.fw-semibold;
+                                vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: 0px;
+                            }
+                            if !copies-card.confirm-clear-copies: VerticalLayout { alignment: center; Btn { text: "Очистить копии"; primary: false; small: true; clicked => { copies-card.confirm-clear-copies = true; } } }
+                            if copies-card.confirm-clear-copies: Text {
+                                text: "Убрать все копии в корзину?"; color: T.text; font-size: T.fs-small;
+                                horizontal-alignment: right; vertical-alignment: center; overflow: elide; min-width: 0px;
+                            }
+                            if copies-card.confirm-clear-copies: VerticalLayout { alignment: center; Btn { text: "Да"; primary: true; small: true; clicked => { copies-card.confirm-clear-copies = false; root.clear-copies(); } } }
+                            if copies-card.confirm-clear-copies: VerticalLayout { alignment: center; Btn { text: "Отмена"; primary: false; small: true; clicked => { copies-card.confirm-clear-copies = false; } } }
+                        }
                     }
                     Rectangle {
                         height: min(T.h-row * root.copies.length, max(root.win-h * 0.12, 44px));
